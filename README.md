@@ -38,78 +38,102 @@ Together, these components offer an immersive, culturally enriched cooking exper
 
 1. **Backend** (repository root): Node.js, Express, Mongoose
 2. **Database**: MongoDB. `nutrients.json` and `recipe.json` are static data for the AI Chef.
-3. **Frontend** (`src/`): React, React-Leaflet and Leaflet, built with Vite
+3. **Frontend** (`src/`): React, React-Leaflet, Leaflet and Leaflet.markercluster, built with Vite
 4. **AI Chef** (phase 2): Python, Flask and Ollama (`main.py`)
 
-## Running the recipe map (phase 1)
+## The recipe map (phase 1)
 
-The recipe map is three processes: MongoDB, the API server (`index.js`), and the Vite frontend. You need Node.js `^20.19.0` or `>=22.12.0`.
+axwrld is a community map of home cooking, built as a campus connector. Students pin the dishes they grew up with (or love) where those dishes come from, and classmates discover them, along with how easy every ingredient is to find nearby.
+
+What you can do on the page:
+
+- **Explore the map.** Every recipe is a pin at its place of origin. Nearby pins group into numbered clusters that split apart as you zoom in. Select a pin, or a recipe in the list, to open it.
+- **Search and filter.** Search by dish, country, campus group or ingredient (accents and case are ignored). Filter by dietary needs (vegetarian, vegan, gluten-free, dairy-free, nut-free, halal, kosher), country, total time, campus group, and **Easy to source only** (every ingredient is local or at a regular grocery store). The map and the list always show the same matches.
+- **Read a recipe.** The full view shows the dish's story, its dietary tags, servings and time, numbered steps, who shared it and their campus group, and its ingredients grouped by where to get them:
+  - **Local**: farmers market, campus garden, or easy to grow
+  - **Grocery store**: any regular supermarket
+  - **Specialty or online**: an international market, or order it online
+
+  Each ingredient can carry a short "where to find it" note (for example "Latin market on Main St"), and a bar shows at a glance how much of the shopping is easy.
+- **Share a recipe.** The address bar follows the open recipe (`/?recipe=<id>`), and **Copy link to this recipe** copies it, so a link dropped in a group chat opens straight to the dish.
+- **Pin a recipe.** Choose **Pin a recipe**, then click the map where the dish comes from (or drag the green pin, or pan and choose **Use map centre**). Add ingredients one at a time with where to get each, steps one per line, any dietary tags, and optionally the story behind it, your name and your campus group. The new recipe opens as soon as it is saved. Everything works with the keyboard.
+
+The header counts recipes, countries and contributors (people who shared under a name).
+
+### Quick start: one command
+
+You need Node.js `^20.19.0` or `>=22.12.0`.
 
 ```bash
 npm install
+npm run demo
 ```
 
-### 1. MongoDB
+Open **http://localhost:3000**. `npm run demo` starts a local MongoDB (data kept in `.mongo-data/`, which is git-ignored), adds the starter recipes, and runs the API on port 5050 and the frontend on port 3000. The first run downloads MongoDB, which can take a minute. Stop it with Ctrl+C. `PORT` and `WEB_PORT` change the two ports.
 
-The server reads its connection string only from the `MONGODB_URL` environment variable. It refuses to start without it, and no connection string is stored in the repository. Use one of these:
+To start over with only the starter recipes, stop the demo and delete `.mongo-data/`.
 
-- **Local development database.** `npm run db:dev` starts a MongoDB server on port 27017 using the `mongod` binary that `mongodb-memory-server` downloads. Data is kept in `.mongo-data/`, so recipes survive restarts. Leave it running and use:
-  ```bash
-  export MONGODB_URL="mongodb://127.0.0.1:27017/axwrld"
-  ```
-- **Your own MongoDB** (a local install, Docker, or MongoDB Atlas):
-  ```bash
-  export MONGODB_URL="mongodb+srv://<user>:<password>@<cluster>/axwrld"
-  ```
+### Starter recipes
 
-### 2. API server
+`data/seedRecipes.js` holds 32 starter recipes so the map is not empty on day one: the 15 dishes in `recipe.json` (India, Nigeria, Nepal) plus 17 more from Mexico, Japan, Italy, Ethiopia, South Korea, Lebanon, Vietnam, Peru, the Philippines, Morocco, Brazil, China, Jamaica, Greece, Turkey, Poland and Venezuela. Each has a short cultural note, dietary tags that match its ingredients as written, and ingredient sourcing that assumes a typical US college town. They are credited to "axwrld starter set", which is not counted as a contributor.
 
-In a terminal where `MONGODB_URL` is set:
+`npm run seed` adds any starter recipe that is not in the database yet (matched by name and country). Running it again adds nothing, and it never changes a recipe someone already saved.
 
-```bash
-npm run server
-```
+### Running the pieces separately
 
-The API listens on **http://localhost:5050**. Port 5000 is avoided because macOS uses it for AirPlay Receiver. Optional settings:
+Use this to run against your own MongoDB (a local install, Docker or MongoDB Atlas).
+
+1. **MongoDB.** The server reads its connection string only from `MONGODB_URL` and refuses to start without it; no connection string is stored in the repository. Either run `npm run db:dev` (a local MongoDB on port 27017, data in `.mongo-data/`) and use `export MONGODB_URL="mongodb://127.0.0.1:27017/axwrld"`, or point it at your own:
+   ```bash
+   export MONGODB_URL="mongodb+srv://<user>:<password>@<cluster>/axwrld"
+   ```
+2. **Starter recipes (optional):** `npm run seed`
+3. **API server:** `npm run server` (listens on **http://localhost:5050**; port 5000 is avoided because macOS uses it for AirPlay Receiver)
+4. **Frontend:** `npm run dev`, then open **http://localhost:3000**. If the API runs elsewhere, set `VITE_API_URL` (for example `VITE_API_URL=http://localhost:6060 npm run dev`) and add the frontend's origin to `CORS_ORIGIN`.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
+| `MONGODB_URL` | (required) | MongoDB connection string |
 | `PORT` | `5050` | Port the API listens on |
 | `CORS_ORIGIN` | `http://localhost:3000,http://127.0.0.1:3000` | Comma-separated browser origins allowed to call the API |
+| `VITE_API_URL` | `http://localhost:5050` | Where the frontend finds the API |
 
-Endpoints:
+### API
 
-- `GET /recipes` lists saved recipes (newest first) for the map. It returns at most the newest 1000 recipes; there is no pagination yet, and the page says so when the cap is reached.
+- `GET /recipes` lists recipes, newest first, at most 1000 (the page says so when the cap is reached).
+- `GET /recipes/:id` returns one recipe, or `404 { "error": "Recipe not found." }`. Shared links use it to open a recipe that is past the 1000 cap.
 - `POST /recipes` saves a recipe and returns `201` with it, or `400` with `{ "error": "Invalid fields: …", "fields": { "<field>": "<message>" } }`. Example body:
   ```json
   {
     "name": "Jollof rice",
     "country": "Nigeria",
     "prepTimeMinutes": 75,
-    "ingredients": ["rice", "tomato", "scotch bonnet"],
-    "steps": "Blend the peppers, fry the base, then simmer the rice in it.",
+    "servings": 6,
+    "ingredients": [
+      { "name": "rice", "sourcing": "grocery" },
+      { "name": "tomato", "sourcing": "local" },
+      { "name": "scotch bonnet", "sourcing": "specialty", "note": "African market" }
+    ],
+    "steps": "Blend the peppers.\nFry the base, then simmer the rice in it.",
+    "story": "Eaten across West Africa.",
+    "dietary": ["dairy-free", "gluten-free"],
+    "sharedBy": "Tolu",
+    "community": "African Students Association",
     "location": { "lat": 6.5244, "lng": 3.3792 }
   }
   ```
-  `ingredients` must be a list of individual tags. The server trims each tag, drops empty ones, and removes case-insensitive duplicates (the first spelling is kept). These tags are the training input for the phase-2 AI Chef.
+  Required: `name`, `country`, `prepTimeMinutes` (whole minutes, 1 to 10080), `ingredients` (1 to 50), `steps`, `location`. Optional: `servings` (1 to 100), `story`, `dietary`, `sharedBy`, `community`.
 
-### 3. Frontend
+  - `sourcing` is `local`, `grocery` or `specialty`, and defaults to `grocery`. An ingredient may also be a plain string, which is saved as a grocery-store item. Names and notes are trimmed, and duplicate names are dropped case-insensitively (the first one wins).
+  - `dietary` takes `vegetarian`, `vegan`, `gluten-free`, `dairy-free`, `nut-free`, `halal` and `kosher`. A vegan recipe is also saved as vegetarian and dairy-free, so the Vegetarian filter finds it.
+  - Recipes saved by the earlier version, whose ingredients were plain strings, are returned in the same shape as new ones.
 
-```bash
-npm run dev
-```
-
-Open **http://localhost:3000**. The frontend calls the API at `http://localhost:5050` by default. If the API runs elsewhere, set `VITE_API_URL` (for example `VITE_API_URL=http://localhost:6060 npm run dev`) and add the frontend's origin to `CORS_ORIGIN`.
-
-On the page:
-
-- Each saved recipe is a marker. Select it (click, or Tab to it and press Enter) to see its name, country, preparation time and ingredients. Its steps are in a collapsed **Steps** section; open it to read them.
-- To add a recipe, click the map where the dish comes from. With a keyboard, focus the map, pan with the arrow keys, then choose **Add recipe** to use the centre of the map. While the form is open, **Add recipe** only returns focus to the form; to move the pin, drag it, click the map, or choose **Use map centre**. Add ingredients one at a time with Enter or a comma. The new recipe appears on the map as soon as it is saved.
+  These ingredient tags, with their sourcing and dietary data, are the input for the phase-2 AI Chef's substitutions.
 
 ### Tests and build
 
 ```bash
-npm test        # API tests (against an in-memory MongoDB) and frontend tests
+npm test        # API tests (against an in-memory MongoDB), shared-logic tests, and frontend tests
 npm run build   # production build of the frontend into build/
 ```
 
