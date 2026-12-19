@@ -622,7 +622,7 @@ export const seedRecipes = [
       specialty("Tapioca starch (polvilho)", "Latin or Asian grocery, or online"),
       grocery("Milk"),
       grocery("Eggs"),
-      grocery("Hard cheese", "Queijo Minas if you can find it; check the label for vegetarian rennet"),
+      grocery("Firm or semi-hard cheese", "Queijo Minas meia-cura if you can find it; check the label for vegetarian rennet"),
       grocery("Vegetable oil"),
     ],
     steps: [

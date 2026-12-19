@@ -132,7 +132,7 @@ describe("exploring recipes", () => {
     expect(jollof).toHaveTextContent("Dairy-free");
     expect(jollof).toHaveTextContent("1 specialty item");
     expect(jollof).toHaveTextContent(
-      "2 of 3 ingredients are local or at a grocery store; 1 need a specialty shop or online order.",
+      "2 of 3 are local or at a grocery store; 1 needs a specialty shop or online order.",
     );
     expect(screen.getByRole("button", { name: /Pierogi/ })).toHaveTextContent("Easy to source");
   });
@@ -575,6 +575,9 @@ describe("review regressions", () => {
     const user = await renderLoaded();
     await openForm(user);
     await user.type(screen.getByLabelText("Campus group (optional)"), "Lat{Escape}");
+    expect(screen.getByRole("complementary", { name: "Pin a recipe" })).toBeInTheDocument();
+    await user.clear(screen.getByLabelText("Campus group (optional)"));
+    await user.clear(screen.getByLabelText("Ingredient name"));
     screen.getByLabelText("Where to get the new ingredient").focus();
     await user.keyboard("{Escape}");
 
@@ -633,6 +636,7 @@ describe("review regressions", () => {
     render(<App />);
     expect(await screen.findByText("The shared recipe could not be loaded. Database is down.")).toBeInTheDocument();
     expect(window.location.search).toBe("?recipe=old1");
+    expect(screen.getByText(/could not be loaded/)).toHaveClass("notice-error");
   });
 
   it("keeps the save confirmation in a live region that was already on the page", async () => {

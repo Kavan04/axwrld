@@ -40,6 +40,7 @@ export default function App() {
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState(null);
   const [notice, setNotice] = useState("");
+  const [noticeIsError, setNoticeIsError] = useState(false);
   const mapRef = useRef(null);
   const returnFocusRef = useRef(null);
   const deepLinkHandled = useRef(false);
@@ -47,6 +48,11 @@ export default function App() {
   // person does in the meantime clears it, so a late answer does not take over the page.
   const pendingDeepLink = useRef(null);
   const [listShown, setListShown] = useState(LIST_PAGE_SIZE);
+
+  function showNotice(text, isError = false) {
+    setNotice(text);
+    setNoticeIsError(isError);
+  }
 
   const loadRecipes = useCallback(async () => {
     setLoadState("loading");
@@ -87,10 +93,10 @@ export default function App() {
         pendingDeepLink.current = null;
         if (error.status === 404) {
           writeRecipeParam(null);
-          setNotice("The shared recipe could not be found. It may have been removed.");
+          showNotice("The shared recipe could not be found. It may have been removed.", true);
         } else {
           // Keep the link in the address bar so a reload can try again.
-          setNotice(`The shared recipe could not be loaded. ${error.message}`);
+          showNotice(`The shared recipe could not be loaded. ${error.message}`, true);
         }
       });
   }, [loadState, recipes]);
@@ -114,7 +120,7 @@ export default function App() {
     if (adding) return;
     pendingDeepLink.current = null;
     setSelectedId(id);
-    setNotice("");
+    showNotice("");
     writeRecipeParam(id);
   }
 
@@ -144,7 +150,7 @@ export default function App() {
     pendingDeepLink.current = null;
     setSelectedId(null);
     writeRecipeParam(null);
-    setNotice("");
+    showNotice("");
     setDraft(mapCenter());
     setAdding(true);
   }
@@ -169,7 +175,7 @@ export default function App() {
     returnFocusRef.current = null;
     setSelectedId(saved.id);
     writeRecipeParam(saved.id);
-    setNotice(`Saved “${saved.name}”. It is now on the map. Thanks for sharing!`);
+    showNotice(`Saved “${saved.name}”. It is now on the map. Thanks for sharing!`);
   }
 
   let panel;
@@ -256,7 +262,7 @@ export default function App() {
               : "Select a marker or a recipe in the list to open it. Numbered circles group nearby recipes; select one to zoom in."}
           </p>
           {/* Always in the page, so screen readers announce the text when it changes. */}
-          <p className={notice ? "notice" : "visually-hidden"} role="status">
+          <p className={notice ? `notice${noticeIsError ? " notice-error" : ""}` : "visually-hidden"} role="status">
             {notice}
           </p>
           {loadState === "ready" && recipes.length >= MAP_LIMIT && (

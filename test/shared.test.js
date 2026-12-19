@@ -33,11 +33,18 @@ describe("ingredients", () => {
 
     const hard = sourcingSummary([ing("a"), ing("b", "specialty")]);
     expect(hard.easy).toBe(false);
-    expect(sourcingSentence(hard)).toBe(
-      "1 of 2 ingredients are local or at a grocery store; 1 need a specialty shop or online order.",
-    );
+    expect(sourcingSentence(hard)).toBe("1 of 2 is local or at a grocery store; 1 needs a specialty shop or online order.");
     expect(sourcingSentence(sourcingSummary([]))).toBe("No ingredients listed.");
     expect(sourcingSentence(sourcingSummary([ing("a")]))).toBe("The ingredient is local or at a grocery store.");
+    expect(sourcingSentence(sourcingSummary([ing("a", "specialty")]))).toBe(
+      "The ingredient needs a specialty shop or online order.",
+    );
+    expect(sourcingSentence(sourcingSummary([ing("a", "specialty"), ing("b", "specialty")]))).toBe(
+      "All 2 ingredients need a specialty shop or online order.",
+    );
+    expect(sourcingSentence(sourcingSummary([ing("a"), ing("b", "specialty"), ing("c", "specialty")]))).toBe(
+      "1 of 3 is local or at a grocery store; 2 need a specialty shop or online order.",
+    );
   });
 });
 
@@ -75,10 +82,16 @@ describe("starter recipes", () => {
 });
 
 describe("starter recipe dietary tags match their ingredients", () => {
+  const meat =
+    "chicken|beef|pork|lamb|goat|fish|crayfish|shrimp|prawns?|bacon|ham|lard|sausage|anchov(y|ies)|gelatin|sirloin|brisket|bones|bonito";
+  const dairy = "(?<!coconut )milk|butter|cream|crema|cheese|queso|yogurt|ghee|paneer|feta|twaróg";
   const checks = {
-    vegetarian: /\b(chicken|beef|pork|lamb|goat|fish|crayfish|sirloin|brisket|bones|bonito)\b/i,
+    vegetarian: new RegExp(`\\b(${meat})\\b`, "i"),
+    vegan: new RegExp(`\\b(${meat}|${dairy}|eggs?|honey)\\b`, "i"),
+    "nut-free": /\b(peanuts?|almonds?|cashews?|walnuts?|pistachios?|hazelnuts?|pecans?)\b/i,
     "dairy-free": /\b((?<!coconut )milk|butter|cream|crema|cheese|queso|yogurt|ghee|paneer|feta|twaróg)\b/i,
-    "gluten-free": /\b((?<!rice |yam )flour|(?<!rice )noodles|wheat|bulgur|soy sauce|phyllo|pasta|ditalini|bread|doubanjiang)\b/i,
+    "gluten-free":
+      /\b((?<!rice |yam )flour|(?<!rice )noodles|wheat|barley|rye|couscous|semolina|malt|bulgur|soy sauce|phyllo|pasta|ditalini|bread|doubanjiang)\b/i,
   };
   for (const [tag, pattern] of Object.entries(checks)) {
     it(`${tag} dishes list nothing that rules it out`, () => {

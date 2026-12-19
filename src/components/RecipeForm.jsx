@@ -165,11 +165,12 @@ export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCente
     dietary.length > 0;
 
   // Escape closes the form, but never silently throws away what someone has written.
-  // In a dropdown or a field with suggestions, Escape only closes the list.
+  // In a dropdown, or a field with suggestions that has text in it, Escape only closes the list.
   function handleKeyDown(event) {
     if (event.key !== "Escape" || event.defaultPrevented) return;
     const target = event.target;
-    if (target.tagName === "SELECT" || target.hasAttribute?.("list")) return;
+    if (target.tagName === "SELECT") return;
+    if (target.hasAttribute?.("list") && target.value !== "") return;
     event.stopPropagation();
     if (isDirty && !window.confirm("Discard this recipe? What you have written will be lost.")) return;
     onCancel();

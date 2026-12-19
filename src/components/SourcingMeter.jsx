@@ -5,12 +5,16 @@ import { SOURCING } from "../../shared/recipeOptions.js";
 export function sourcingSentence({ counts, total, easy }) {
   if (total === 0) return "No ingredients listed.";
   const nearby = counts.local + counts.grocery;
+  const one = total === 1;
   if (easy) {
-    return total === 1
+    return one
       ? "The ingredient is local or at a grocery store."
       : `All ${total} ingredients are local or at a grocery store.`;
   }
-  return `${nearby} of ${total} ingredients are local or at a grocery store; ${counts.specialty} need a specialty shop or online order.`;
+  if (one) return "The ingredient needs a specialty shop or online order.";
+  const shop = `${counts.specialty} ${counts.specialty === 1 ? "needs" : "need"} a specialty shop or online order.`;
+  if (nearby === 0) return `All ${total} ingredients need a specialty shop or online order.`;
+  return `${nearby} of ${total} ${nearby === 1 ? "is" : "are"} local or at a grocery store; ${shop}`;
 }
 
 export default function SourcingMeter({ ingredients, compact = false }) {

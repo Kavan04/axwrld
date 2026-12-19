@@ -188,6 +188,11 @@ dd {
   font-weight: 600;
 }
 
+.notice-error {
+  background: #fdecea;
+  color: var(--color-error);
+}
+
 .panel-message {
   color: var(--color-muted);
 }
