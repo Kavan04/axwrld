@@ -37,6 +37,7 @@ describe("ingredients", () => {
       "1 of 2 ingredients are local or at a grocery store; 1 need a specialty shop or online order.",
     );
     expect(sourcingSentence(sourcingSummary([]))).toBe("No ingredients listed.");
+    expect(sourcingSentence(sourcingSummary([ing("a")]))).toBe("The ingredient is local or at a grocery store.");
   });
 });
 
@@ -69,6 +70,29 @@ describe("starter recipes", () => {
       for (const item of recipe.ingredients) {
         expect(animal.test(item.name), `${recipe.name}: ${item.name}`).toBe(false);
       }
+    }
+  });
+});
+
+describe("starter recipe dietary tags match their ingredients", () => {
+  const checks = {
+    vegetarian: /\b(chicken|beef|pork|lamb|goat|fish|crayfish|sirloin|brisket|bones|bonito)\b/i,
+    "dairy-free": /\b((?<!coconut )milk|butter|cream|crema|cheese|queso|yogurt|ghee|paneer|feta|twaróg)\b/i,
+    "gluten-free": /\b((?<!rice |yam )flour|(?<!rice )noodles|wheat|bulgur|soy sauce|phyllo|pasta|ditalini|bread|doubanjiang)\b/i,
+  };
+  for (const [tag, pattern] of Object.entries(checks)) {
+    it(`${tag} dishes list nothing that rules it out`, () => {
+      for (const recipe of seedRecipes.filter((r) => r.dietary.includes(tag))) {
+        for (const item of recipe.ingredients) {
+          expect(pattern.test(item.name), `${recipe.name}: ${item.name}`).toBe(false);
+        }
+      }
+    });
+  }
+
+  it("no vegetarian dish names a cheese that is always made with animal rennet", () => {
+    for (const recipe of seedRecipes.filter((r) => r.dietary.includes("vegetarian"))) {
+      for (const item of recipe.ingredients) expect(item.name, recipe.name).not.toMatch(/parmesan|parmigiano|pecorino/i);
     }
   });
 });

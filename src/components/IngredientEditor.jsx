@@ -5,7 +5,7 @@ import {
   cleanIngredient,
   normalizeIngredients,
 } from "../../shared/ingredients.js";
-import { DEFAULT_SOURCING, SOURCING } from "../../shared/recipeOptions.js";
+import { SOURCING } from "../../shared/recipeOptions.js";
 
 function SourcingSelect({ id, value, onChange, label }) {
   return (
@@ -24,9 +24,17 @@ function SourcingSelect({ id, value, onChange, label }) {
  * store, or specialty/online) and an optional note on where to find it.
  * Enter, a comma, or the Add button adds what is typed; commas add several at once.
  */
-export default function IngredientEditor({ id, items, onChange, draft, onDraftChange, error }) {
+export default function IngredientEditor({
+  id,
+  items,
+  onChange,
+  draft,
+  onDraftChange,
+  draftSourcing,
+  onDraftSourcingChange,
+  error,
+}) {
   const inputRef = useRef(null);
-  const [draftSourcing, setDraftSourcing] = useState(DEFAULT_SOURCING);
   const [hint, setHint] = useState("");
   const helpId = `${id}-help`;
   const hintId = `${id}-hint`;
@@ -93,7 +101,7 @@ export default function IngredientEditor({ id, items, onChange, draft, onDraftCh
         <SourcingSelect
           id={`${id}-sourcing`}
           value={draftSourcing}
-          onChange={setDraftSourcing}
+          onChange={onDraftSourcingChange}
           label="Where to get the new ingredient"
         />
         <button type="button" className="button button-secondary" onClick={addDraft}>

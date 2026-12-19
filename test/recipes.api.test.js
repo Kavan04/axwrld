@@ -294,7 +294,11 @@ describe("GET /recipes/:id", () => {
 describe("starter recipes", () => {
   it("are all valid and add once, without duplicating on a second run", async () => {
     expect(await seedMissing()).toBe(seedRecipes.length);
+    const first = await Recipe.find().sort({ _id: 1 }).lean();
+    expect(first.every((recipe) => recipe.createdAt instanceof Date && recipe.updatedAt instanceof Date)).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 5));
     expect(await seedMissing()).toBe(0);
+    expect(await Recipe.find().sort({ _id: 1 }).lean()).toEqual(first);
     expect(await Recipe.countDocuments()).toBe(seedRecipes.length);
 
     const res = await request(app).get("/recipes");
@@ -309,9 +313,12 @@ describe("starter recipes", () => {
     const mine = { ...validRecipe(), name: seedRecipes[0].name, country: seedRecipes[0].country, story: "Mine" };
     await request(app).post("/recipes").send(mine).expect(201);
 
+    const before = await Recipe.findOne({ name: mine.name }).lean();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
     expect(await seedMissing()).toBe(seedRecipes.length - 1);
     const stored = await Recipe.findOne({ name: mine.name }).lean();
-    expect(stored.story).toBe("Mine");
+    expect(stored).toEqual(before);
   });
 
   it("refuse to load an invalid starter recipe", async () => {

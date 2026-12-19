@@ -9,6 +9,7 @@ import { EMPTY_FILTERS, communityStats, filterRecipes } from "./filters.js";
 import { plural } from "./format.js";
 
 const RECIPE_PARAM = "recipe";
+const LIST_PAGE_SIZE = 40;
 
 function readRecipeParam() {
   return new URLSearchParams(window.location.search).get(RECIPE_PARAM);
@@ -42,6 +43,10 @@ export default function App() {
   const mapRef = useRef(null);
   const returnFocusRef = useRef(null);
   const deepLinkHandled = useRef(false);
+  // The id from a shared link while its recipe is still being fetched. Anything the
+  // person does in the meantime clears it, so a late answer does not take over the page.
+  const pendingDeepLink = useRef(null);
+  const [listShown, setListShown] = useState(LIST_PAGE_SIZE);
 
   const loadRecipes = useCallback(async () => {
     setLoadState("loading");
@@ -69,14 +74,24 @@ export default function App() {
       setSelectedId(id);
       return;
     }
+    pendingDeepLink.current = id;
     fetchRecipe(id)
       .then((recipe) => {
+        if (pendingDeepLink.current !== id) return;
+        pendingDeepLink.current = null;
         setRecipes((current) => (current.some((item) => item.id === recipe.id) ? current : [...current, recipe]));
         setSelectedId(recipe.id);
       })
-      .catch(() => {
-        writeRecipeParam(null);
-        setNotice("The shared recipe could not be found. It may have been removed.");
+      .catch((error) => {
+        if (pendingDeepLink.current !== id) return;
+        pendingDeepLink.current = null;
+        if (error.status === 404) {
+          writeRecipeParam(null);
+          setNotice("The shared recipe could not be found. It may have been removed.");
+        } else {
+          // Keep the link in the address bar so a reload can try again.
+          setNotice(`The shared recipe could not be loaded. ${error.message}`);
+        }
       });
   }, [loadState, recipes]);
 
@@ -90,14 +105,21 @@ export default function App() {
     [matches, selected],
   );
 
+  function changeFilters(next) {
+    setFilters(next);
+    setListShown(LIST_PAGE_SIZE);
+  }
+
   function selectRecipe(id) {
     if (adding) return;
+    pendingDeepLink.current = null;
     setSelectedId(id);
     setNotice("");
     writeRecipeParam(id);
   }
 
   function backToList() {
+    pendingDeepLink.current = null;
     const id = selectedId;
     setSelectedId(null);
     writeRecipeParam(null);
@@ -119,6 +141,7 @@ export default function App() {
       return;
     }
     returnFocusRef.current = event.currentTarget;
+    pendingDeepLink.current = null;
     setSelectedId(null);
     writeRecipeParam(null);
     setNotice("");
@@ -168,7 +191,9 @@ export default function App() {
         recipes={matches}
         total={recipes.length}
         filters={filters}
-        onFiltersChange={setFilters}
+        onFiltersChange={changeFilters}
+        shown={listShown}
+        onShowMore={() => setListShown((count) => count + LIST_PAGE_SIZE)}
         countries={stats.countries}
         communities={stats.communities}
         onSelect={selectRecipe}
@@ -230,11 +255,10 @@ export default function App() {
               ? "Click the map where the dish comes from, or drag the pin. With a keyboard, pan with the arrow keys and choose “Use map centre” in the form."
               : "Select a marker or a recipe in the list to open it. Numbered circles group nearby recipes; select one to zoom in."}
           </p>
-          {notice && (
-            <p className="notice" role="status">
-              {notice}
-            </p>
-          )}
+          {/* Always in the page, so screen readers announce the text when it changes. */}
+          <p className={notice ? "notice" : "visually-hidden"} role="status">
+            {notice}
+          </p>
           {loadState === "ready" && recipes.length >= MAP_LIMIT && (
             <p className="map-help">Showing the newest {plural(MAP_LIMIT, "recipe")} on the map.</p>
           )}

@@ -520,3 +520,140 @@ describe("pinning a recipe", () => {
     expect(sent.dietary).toEqual([]);
   });
 });
+
+describe("review regressions", () => {
+  async function openForm(user) {
+    await user.click(screen.getByRole("button", { name: "Pin a recipe" }));
+    return screen.getByRole("complementary", { name: "Pin a recipe" });
+  }
+
+  async function fillRequired(user, { ingredient = true } = {}) {
+    await user.type(screen.getByLabelText("Recipe name"), "Misir");
+    await user.type(screen.getByLabelText("Country or culture"), "Ethiopia");
+    await user.type(screen.getByLabelText("Total time (minutes)"), "50");
+    if (ingredient) await user.type(screen.getByLabelText("Ingredient name"), "lentils{Enter}");
+    await user.type(screen.getByLabelText("Steps"), "Simmer.");
+  }
+
+  it("saves text left in the ingredient box with the source chosen next to it", async () => {
+    const user = await renderLoaded();
+    await openForm(user);
+    await fillRequired(user, { ingredient: false });
+    await user.selectOptions(screen.getByLabelText("Where to get the new ingredient"), "specialty");
+    await user.type(screen.getByLabelText("Ingredient name"), "berbere");
+    await user.click(screen.getByRole("button", { name: "Save recipe" }));
+
+    await screen.findByRole("heading", { level: 2, name: "Misir" });
+    expect(JSON.parse(postCalls()[0][1].body).ingredients).toEqual([
+      { name: "berbere", sourcing: "specialty", note: "" },
+    ]);
+  });
+
+  it("asks before Escape or Cancel throws away a started recipe", async () => {
+    const confirm = vi.fn().mockReturnValue(false);
+    vi.stubGlobal("confirm", confirm);
+    const user = await renderLoaded();
+    await openForm(user);
+    await user.type(screen.getByLabelText("Recipe name"), "Elote");
+
+    await user.keyboard("{Escape}");
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Recipe name")).toHaveValue("Elote");
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("complementary", { name: "Pin a recipe" })).toBeInTheDocument();
+
+    confirm.mockReturnValue(true);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("complementary", { name: "Pin a recipe" })).not.toBeInTheDocument();
+  });
+
+  it("lets Escape close a dropdown or suggestion list without closing the form", async () => {
+    const confirm = vi.fn().mockReturnValue(true);
+    vi.stubGlobal("confirm", confirm);
+    const user = await renderLoaded();
+    await openForm(user);
+    await user.type(screen.getByLabelText("Campus group (optional)"), "Lat{Escape}");
+    screen.getByLabelText("Where to get the new ingredient").focus();
+    await user.keyboard("{Escape}");
+
+    expect(confirm).not.toHaveBeenCalled();
+    expect(screen.getByRole("complementary", { name: "Pin a recipe" })).toBeInTheDocument();
+  });
+
+  it("points focus at the location, with its error, when there is no pin", async () => {
+    const { default: RecipeForm } = await import("./components/RecipeForm.jsx");
+    const user = userEvent.setup();
+    render(<RecipeForm location={null} onSubmit={vi.fn()} onCancel={vi.fn()} onUseMapCenter={vi.fn()} />);
+    await fillRequired(user);
+    await user.click(screen.getByRole("button", { name: "Save recipe" }));
+
+    const group = screen.getByRole("group", { name: "Pinned at: No pin yet" });
+    expect(group).toHaveFocus();
+    expect(group).toHaveAccessibleDescription(/Location must include lat and lng/);
+  });
+
+  it("does not let a slow shared link take over after the person picks another recipe", async () => {
+    let resolveSlow;
+    window.history.replaceState(null, "", "/?recipe=old1");
+    mockApi();
+    const listFetch = fetchMock;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url, options) =>
+        url.endsWith("/recipes/old1")
+          ? new Promise((resolve) => {
+              resolveSlow = () => resolve(json({ ...savedRecipes[1], id: "old1", name: "Bigos" }));
+            })
+          : listFetch(url, options),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: /Pierogi/ }));
+    expect(screen.getByRole("heading", { level: 2, name: "Pierogi" })).toBeInTheDocument();
+
+    resolveSlow();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByRole("heading", { level: 2, name: "Pierogi" })).toBeInTheDocument();
+    expect(window.location.search).toBe("?recipe=r2");
+  });
+
+  it("keeps a shared link when the server fails for a reason other than not found", async () => {
+    window.history.replaceState(null, "", "/?recipe=old1");
+    mockApi();
+    const listFetch = fetchMock;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url, options) =>
+        url.endsWith("/recipes/old1") ? Promise.resolve(json({ error: "Database is down." }, 500)) : listFetch(url, options),
+      ),
+    );
+    render(<App />);
+    expect(await screen.findByText("The shared recipe could not be loaded. Database is down.")).toBeInTheDocument();
+    expect(window.location.search).toBe("?recipe=old1");
+  });
+
+  it("keeps the save confirmation in a live region that was already on the page", async () => {
+    const user = await renderLoaded();
+    const status = within(screen.getByRole("region", { name: "Recipe map" })).getByRole("status");
+    expect(status).toHaveTextContent("");
+    await openForm(user);
+    await fillRequired(user);
+    await user.click(screen.getByRole("button", { name: "Save recipe" }));
+    await screen.findByRole("heading", { level: 2, name: "Misir" });
+    expect(status).toHaveTextContent("Saved “Misir”.");
+  });
+
+  it("returns to a card further down the list after Show more", async () => {
+    const list = Array.from({ length: 60 }, (_, i) => ({ ...savedRecipes[1], id: `p${i}`, name: `Recipe ${i}` }));
+    const user = await renderLoaded({ list });
+    await user.click(screen.getByRole("button", { name: "Show more (20 left)" }));
+    await user.click(screen.getByRole("button", { name: /Recipe 55/ }));
+    await user.click(screen.getByRole("button", { name: /All recipes/ }));
+
+    expect(listedNames()).toHaveLength(60);
+    await waitFor(() => expect(screen.getByRole("button", { name: /Recipe 55/ })).toHaveFocus());
+  });
+});

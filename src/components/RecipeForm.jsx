@@ -12,7 +12,7 @@ import {
   STEPS_MAX,
   STORY_MAX,
 } from "../../shared/limits.js";
-import { DIETARY } from "../../shared/recipeOptions.js";
+import { DEFAULT_SOURCING, DIETARY } from "../../shared/recipeOptions.js";
 import { validateRecipe } from "../../shared/validateRecipe.js";
 import { formatLocation } from "../format.js";
 import IngredientEditor from "./IngredientEditor.jsx";
@@ -98,6 +98,7 @@ export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCente
   const [values, setValues] = useState(EMPTY_VALUES);
   const [ingredients, setIngredients] = useState([]);
   const [ingredientDraft, setIngredientDraft] = useState("");
+  const [draftSourcing, setDraftSourcing] = useState(DEFAULT_SOURCING);
   const [dietary, setDietary] = useState([]);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState("");
@@ -128,7 +129,9 @@ export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCente
     if (saving) return;
 
     // Text still in the ingredient box counts as ingredients, so it is not silently lost.
-    const allIngredients = normalizeIngredients([...ingredients, ...ingredientDraft.split(",")]);
+    // It gets the source chosen next to the box, just as if Add had been pressed.
+    const leftover = ingredientDraft.split(",").map((name) => ({ name, sourcing: draftSourcing }));
+    const allIngredients = normalizeIngredients([...ingredients, ...leftover]);
     setIngredients(allIngredients);
     setIngredientDraft("");
 
@@ -155,11 +158,26 @@ export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCente
     }
   }
 
+  const isDirty =
+    Object.values(values).some((value) => value.trim() !== "") ||
+    ingredients.length > 0 ||
+    ingredientDraft.trim() !== "" ||
+    dietary.length > 0;
+
+  // Escape closes the form, but never silently throws away what someone has written.
+  // In a dropdown or a field with suggestions, Escape only closes the list.
   function handleKeyDown(event) {
-    if (event.key === "Escape") {
-      event.stopPropagation();
-      onCancel();
-    }
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    const target = event.target;
+    if (target.tagName === "SELECT" || target.hasAttribute?.("list")) return;
+    event.stopPropagation();
+    if (isDirty && !window.confirm("Discard this recipe? What you have written will be lost.")) return;
+    onCancel();
+  }
+
+  function handleCancelClick() {
+    if (isDirty && !window.confirm("Discard this recipe? What you have written will be lost.")) return;
+    onCancel();
   }
 
   return (
@@ -169,15 +187,29 @@ export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCente
         Share a dish from home, or one you love, and pin it where it comes from.
       </p>
 
-      <div className="field location-field" ref={locationRef} tabIndex={-1}>
+      <div
+        className="field location-field"
+        ref={locationRef}
+        tabIndex={-1}
+        role="group"
+        aria-labelledby="recipe-location-label recipe-location-value"
+        aria-describedby={errors.location ? "recipe-location-error" : undefined}
+      >
         <p className="location-value">
-          <span className="field-label">Pinned at:</span> {location ? formatLocation(location) : "No pin yet"}
+          <span className="field-label" id="recipe-location-label">
+            Pinned at:
+          </span>{" "}
+          <span id="recipe-location-value">{location ? formatLocation(location) : "No pin yet"}</span>
         </p>
         <p className="field-help">Click the map or drag the pin to move it, or pan the map and use its centre.</p>
         <button type="button" className="button button-secondary" onClick={onUseMapCenter}>
           Use map centre
         </button>
-        {errors.location && <p className="field-error">{errors.location}</p>}
+        {errors.location && (
+          <p className="field-error" id="recipe-location-error">
+            {errors.location}
+          </p>
+        )}
       </div>
 
       <TextField
@@ -232,6 +264,8 @@ export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCente
         onChange={setIngredients}
         draft={ingredientDraft}
         onDraftChange={setIngredientDraft}
+        draftSourcing={draftSourcing}
+        onDraftSourcingChange={setDraftSourcing}
         error={errors.ingredients}
       />
       <TextField
@@ -318,7 +352,7 @@ export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCente
         <button type="submit" className="button" disabled={saving}>
           {saving ? "Saving…" : "Save recipe"}
         </button>
-        <button type="button" className="button button-secondary" onClick={onCancel}>
+        <button type="button" className="button button-secondary" onClick={handleCancelClick}>
           Cancel
         </button>
       </div>

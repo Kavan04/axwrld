@@ -1,10 +1,7 @@
-import { useEffect, useState } from "react";
 import { DIETARY, dietaryLabel } from "../../shared/recipeOptions.js";
 import { EMPTY_FILTERS, TIME_OPTIONS, hasActiveFilters } from "../filters.js";
 import { formatPrepTime, plural } from "../format.js";
 import SourcingMeter from "./SourcingMeter.jsx";
-
-const PAGE_SIZE = 40;
 
 function Filters({ filters, onChange, countries, communities }) {
   const set = (field, value) => onChange({ ...filters, [field]: value });
@@ -132,12 +129,22 @@ function RecipeCard({ recipe, onSelect }) {
 }
 
 /** Search, filters and the list of matching recipes. The map shows the same matches. */
-export default function ExplorePanel({ recipes, total, filters, onFiltersChange, countries, communities, onSelect }) {
-  const [shown, setShown] = useState(PAGE_SIZE);
+/**
+ * `shown` (how many cards are listed) lives in App, so it survives opening a recipe
+ * and coming back; App resets it when the filters change.
+ */
+export default function ExplorePanel({
+  recipes,
+  total,
+  filters,
+  onFiltersChange,
+  shown,
+  onShowMore,
+  countries,
+  communities,
+  onSelect,
+}) {
   const active = hasActiveFilters(filters);
-
-  // Start from the top of the list whenever the filters change.
-  useEffect(() => setShown(PAGE_SIZE), [filters]);
 
   return (
     <section className="explore" aria-labelledby="explore-heading">
@@ -172,7 +179,7 @@ export default function ExplorePanel({ recipes, total, filters, onFiltersChange,
             <button
               type="button"
               className="button button-secondary show-more"
-              onClick={() => setShown((count) => count + PAGE_SIZE)}
+              onClick={onShowMore}
             >
               Show more ({recipes.length - shown} left)
             </button>

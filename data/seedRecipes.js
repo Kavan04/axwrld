@@ -343,7 +343,7 @@ export const seedRecipes = [
     ingredients: [
       grocery("Rice", "Soaked and ground, or use rice flour"),
       grocery("Sugar"),
-      specialty("Ghee", "Some supermarkets stock it"),
+      grocery("Ghee", "In most supermarkets, near the butter or oils"),
       grocery("Milk"),
     ],
     steps: [
@@ -622,7 +622,7 @@ export const seedRecipes = [
       specialty("Tapioca starch (polvilho)", "Latin or Asian grocery, or online"),
       grocery("Milk"),
       grocery("Eggs"),
-      grocery("Parmesan or another hard cheese"),
+      grocery("Hard cheese", "Queijo Minas if you can find it; check the label for vegetarian rennet"),
       grocery("Vegetable oil"),
     ],
     steps: [
@@ -706,7 +706,7 @@ export const seedRecipes = [
       "Score the top and bake at 180 °C (350 °F) for 45 minutes until golden.",
     ].join("\n"),
     story:
-      "A spinach and feta pie made across Greece, both as a full tray and as small hand pies. It is a common Lenten-season and picnic dish.",
+      "A spinach and feta pie made across Greece, both as a full tray and as small hand pies. During Lent many families make a cheese-free version.",
   }),
   recipe({
     name: "Menemen",
