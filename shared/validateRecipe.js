@@ -2,12 +2,30 @@
 import {
   MAX_INGREDIENTS,
   MAX_INGREDIENT_LENGTH,
+  MAX_NOTE_LENGTH,
+  isValidSourcing,
   normalizeIngredients,
+  toIngredient,
 } from "./ingredients.js";
-import { COUNTRY_MAX, NAME_MAX, PREP_MAX, PREP_MIN, STEPS_MAX } from "./limits.js";
+import {
+  COMMUNITY_MAX,
+  COUNTRY_MAX,
+  NAME_MAX,
+  PREP_MAX,
+  PREP_MIN,
+  SERVINGS_MAX,
+  SERVINGS_MIN,
+  SHARED_BY_MAX,
+  STEPS_MAX,
+  STORY_MAX,
+} from "./limits.js";
+import { DIETARY_VALUES, normalizeDietary } from "./recipeOptions.js";
 
 const isPlainObject = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
+
+const isBlank = (value) =>
+  value === undefined || value === null || (typeof value === "string" && value.trim() === "");
 
 function requiredText(body, field, label, maxLength, errors) {
   const value = typeof body[field] === "string" ? body[field].trim() : "";
@@ -16,8 +34,55 @@ function requiredText(body, field, label, maxLength, errors) {
   return value;
 }
 
+function optionalText(body, field, label, maxLength, errors) {
+  const raw = body[field];
+  if (raw === undefined || raw === null) return "";
+  if (typeof raw !== "string") {
+    errors[field] = `${label} must be text.`;
+    return "";
+  }
+  const value = raw.trim();
+  if (value.length > maxLength) errors[field] = `${label} must be ${maxLength} characters or fewer.`;
+  return value;
+}
+
+/** A whole number from a number or a numeric string; NaN for anything else. */
+function wholeNumber(raw) {
+  if (typeof raw === "number") return raw;
+  if (typeof raw === "string" && raw.trim() !== "") return Number(raw);
+  return NaN;
+}
+
 function coordinate(value, min, max) {
   return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max ? value : null;
+}
+
+function validateIngredients(raw, errors) {
+  if (!Array.isArray(raw)) {
+    errors.ingredients = "Ingredients must be a list.";
+    return [];
+  }
+  if (raw.some((item) => toIngredient(item) === null)) {
+    errors.ingredients = "Each ingredient must be a name or an object with a name.";
+    return [];
+  }
+  if (raw.some((item) => isPlainObject(item) && item.name !== undefined && typeof item.name !== "string")) {
+    errors.ingredients = "Each ingredient name must be text.";
+    return [];
+  }
+  const ingredients = normalizeIngredients(raw);
+  if (ingredients.length === 0) {
+    errors.ingredients = "Add at least one ingredient.";
+  } else if (ingredients.length > MAX_INGREDIENTS) {
+    errors.ingredients = `Add no more than ${MAX_INGREDIENTS} ingredients.`;
+  } else if (ingredients.some((item) => item.name.length > MAX_INGREDIENT_LENGTH)) {
+    errors.ingredients = `Each ingredient must be ${MAX_INGREDIENT_LENGTH} characters or fewer.`;
+  } else if (ingredients.some((item) => !isValidSourcing(item.sourcing))) {
+    errors.ingredients = "Each ingredient's source must be local, grocery or specialty.";
+  } else if (ingredients.some((item) => item.note.length > MAX_NOTE_LENGTH)) {
+    errors.ingredients = `Keep each "where to find it" note to ${MAX_NOTE_LENGTH} characters or fewer.`;
+  }
+  return ingredients;
 }
 
 /**
@@ -33,32 +98,33 @@ export function validateRecipe(body) {
   const name = requiredText(body, "name", "Recipe name", NAME_MAX, errors);
   const country = requiredText(body, "country", "Country", COUNTRY_MAX, errors);
 
-  const rawPrepTime = body.prepTimeMinutes;
-  const prepTimeMinutes =
-    typeof rawPrepTime === "number" || (typeof rawPrepTime === "string" && rawPrepTime.trim() !== "")
-      ? Number(rawPrepTime)
-      : NaN;
+  const prepTimeMinutes = wholeNumber(body.prepTimeMinutes);
   if (!Number.isInteger(prepTimeMinutes) || prepTimeMinutes < PREP_MIN || prepTimeMinutes > PREP_MAX) {
     errors.prepTimeMinutes = `Preparation time must be a whole number of minutes between ${PREP_MIN} and ${PREP_MAX}.`;
   }
 
-  let ingredients = [];
-  if (!Array.isArray(body.ingredients)) {
-    errors.ingredients = "Ingredients must be a list of individual ingredient tags.";
-  } else if (body.ingredients.some((item) => typeof item !== "string")) {
-    errors.ingredients = "Each ingredient must be text.";
-  } else {
-    ingredients = normalizeIngredients(body.ingredients);
-    if (ingredients.length === 0) {
-      errors.ingredients = "Add at least one ingredient.";
-    } else if (ingredients.length > MAX_INGREDIENTS) {
-      errors.ingredients = `Add no more than ${MAX_INGREDIENTS} ingredients.`;
-    } else if (ingredients.some((tag) => tag.length > MAX_INGREDIENT_LENGTH)) {
-      errors.ingredients = `Each ingredient must be ${MAX_INGREDIENT_LENGTH} characters or fewer.`;
+  let servings = null;
+  if (!isBlank(body.servings)) {
+    servings = wholeNumber(body.servings);
+    if (!Number.isInteger(servings) || servings < SERVINGS_MIN || servings > SERVINGS_MAX) {
+      errors.servings = `Servings must be a whole number between ${SERVINGS_MIN} and ${SERVINGS_MAX}.`;
     }
   }
 
+  const ingredients = validateIngredients(body.ingredients, errors);
   const steps = requiredText(body, "steps", "Recipe steps", STEPS_MAX, errors);
+  const story = optionalText(body, "story", "The story", STORY_MAX, errors);
+  const sharedBy = optionalText(body, "sharedBy", "Your name", SHARED_BY_MAX, errors);
+  const community = optionalText(body, "community", "Community", COMMUNITY_MAX, errors);
+
+  let dietary = [];
+  if (body.dietary !== undefined && body.dietary !== null) {
+    if (!Array.isArray(body.dietary) || body.dietary.some((tag) => !DIETARY_VALUES.includes(tag))) {
+      errors.dietary = `Dietary tags must be chosen from: ${DIETARY_VALUES.join(", ")}.`;
+    } else {
+      dietary = normalizeDietary(body.dietary);
+    }
+  }
 
   let location = null;
   if (!isPlainObject(body.location)) {
@@ -74,5 +140,19 @@ export function validateRecipe(body) {
   }
 
   if (Object.keys(errors).length > 0) return { errors };
-  return { value: { name, country, prepTimeMinutes, ingredients, steps, location } };
+  return {
+    value: {
+      name,
+      country,
+      prepTimeMinutes,
+      servings,
+      ingredients,
+      steps,
+      story,
+      dietary,
+      sharedBy,
+      community,
+      location,
+    },
+  };
 }

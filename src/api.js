@@ -39,6 +39,10 @@ export async function fetchRecipes() {
   return recipes;
 }
 
+export function fetchRecipe(id) {
+  return request(`/recipes/${encodeURIComponent(id)}`);
+}
+
 export function createRecipe(recipe) {
   return request("/recipes", {
     method: "POST",

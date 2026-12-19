@@ -1,24 +1,62 @@
 import { forwardRef, useEffect, useRef, useState } from "react";
 import { normalizeIngredients } from "../../shared/ingredients.js";
-import { COUNTRY_MAX, NAME_MAX, PREP_MAX, PREP_MIN, STEPS_MAX } from "../../shared/limits.js";
+import {
+  COMMUNITY_MAX,
+  COUNTRY_MAX,
+  NAME_MAX,
+  PREP_MAX,
+  PREP_MIN,
+  SERVINGS_MAX,
+  SERVINGS_MIN,
+  SHARED_BY_MAX,
+  STEPS_MAX,
+  STORY_MAX,
+} from "../../shared/limits.js";
+import { DIETARY } from "../../shared/recipeOptions.js";
 import { validateRecipe } from "../../shared/validateRecipe.js";
 import { formatLocation } from "../format.js";
-import IngredientTags from "./IngredientTags.jsx";
+import IngredientEditor from "./IngredientEditor.jsx";
 
 const FIELD_IDS = {
   name: "recipe-name",
   country: "recipe-country",
   prepTimeMinutes: "recipe-prep-time",
+  servings: "recipe-servings",
   ingredients: "recipe-ingredients",
   steps: "recipe-steps",
+  dietary: "recipe-dietary-vegetarian",
+  story: "recipe-story",
+  sharedBy: "recipe-shared-by",
+  community: "recipe-community",
 };
 
-const FIELD_ORDER = ["name", "country", "prepTimeMinutes", "ingredients", "steps", "location"];
+const FIELD_ORDER = [
+  "location",
+  "name",
+  "country",
+  "prepTimeMinutes",
+  "servings",
+  "ingredients",
+  "steps",
+  "dietary",
+  "story",
+  "sharedBy",
+  "community",
+];
 
-const EMPTY_VALUES = { name: "", country: "", prepTimeMinutes: "", steps: "" };
+const EMPTY_VALUES = {
+  name: "",
+  country: "",
+  prepTimeMinutes: "",
+  servings: "",
+  steps: "",
+  story: "",
+  sharedBy: "",
+  community: "",
+};
 
 const TextField = forwardRef(function TextField(
-  { field, label, error, help, multiline = false, ...inputProps },
+  { field, label, error, help, multiline = false, optional = false, ...inputProps },
   ref,
 ) {
   const id = FIELD_IDS[field];
@@ -26,7 +64,10 @@ const TextField = forwardRef(function TextField(
   const describedBy = [help ? `${id}-help` : null, error ? `${id}-error` : null].filter(Boolean).join(" ");
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id}>
+        {label}
+        {optional && <span className="optional"> (optional)</span>}
+      </label>
       {help && (
         <p className="field-help" id={`${id}-help`}>
           {help}
@@ -53,14 +94,16 @@ const TextField = forwardRef(function TextField(
  * The add-recipe form. `onSubmit` receives the validated recipe and returns a promise;
  * if it rejects, the error's message (and any per-field messages) are shown in the form.
  */
-export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCenter }) {
+export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCenter, communities = [] }) {
   const [values, setValues] = useState(EMPTY_VALUES);
   const [ingredients, setIngredients] = useState([]);
   const [ingredientDraft, setIngredientDraft] = useState("");
+  const [dietary, setDietary] = useState([]);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
   const nameRef = useRef(null);
+  const locationRef = useRef(null);
 
   useEffect(() => {
     nameRef.current?.focus();
@@ -68,23 +111,33 @@ export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCente
 
   const update = (field) => (event) => setValues((current) => ({ ...current, [field]: event.target.value }));
 
+  function toggleDietary(value) {
+    setDietary((current) => (current.includes(value) ? current.filter((tag) => tag !== value) : [...current, value]));
+  }
+
   function showErrors(fieldErrors, message) {
     setErrors(fieldErrors);
     setFormError(message);
-    const first = FIELD_ORDER.find((field) => fieldErrors[field] && FIELD_IDS[field]);
-    if (first) document.getElementById(FIELD_IDS[first])?.focus();
+    const first = FIELD_ORDER.find((field) => fieldErrors[field]);
+    if (first === "location") locationRef.current?.focus();
+    else if (first) document.getElementById(FIELD_IDS[first])?.focus();
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
     if (saving) return;
 
-    // Text still in the ingredient box counts as a tag, so it is not silently lost.
+    // Text still in the ingredient box counts as ingredients, so it is not silently lost.
     const allIngredients = normalizeIngredients([...ingredients, ...ingredientDraft.split(",")]);
     setIngredients(allIngredients);
     setIngredientDraft("");
 
-    const { value, errors: fieldErrors } = validateRecipe({ ...values, ingredients: allIngredients, location });
+    const { value, errors: fieldErrors } = validateRecipe({
+      ...values,
+      ingredients: allIngredients,
+      dietary,
+      location,
+    });
     if (fieldErrors) {
       const count = Object.keys(fieldErrors).length;
       showErrors(fieldErrors, `Please fix ${count} ${count === 1 ? "field" : "fields"} before saving.`);
@@ -111,11 +164,14 @@ export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCente
 
   return (
     <form className="recipe-form" onSubmit={handleSubmit} onKeyDown={handleKeyDown} noValidate>
-      <h2 id="recipe-form-heading">Add a recipe</h2>
+      <h2 id="recipe-form-heading">Pin a recipe</h2>
+      <p className="form-intro">
+        Share a dish from home, or one you love, and pin it where it comes from.
+      </p>
 
-      <div className="field location-field">
+      <div className="field location-field" ref={locationRef} tabIndex={-1}>
         <p className="location-value">
-          <span className="field-label">Location:</span> {formatLocation(location)}
+          <span className="field-label">Pinned at:</span> {location ? formatLocation(location) : "No pin yet"}
         </p>
         <p className="field-help">Click the map or drag the pin to move it, or pan the map and use its centre.</p>
         <button type="button" className="button button-secondary" onClick={onUseMapCenter}>
@@ -136,28 +192,43 @@ export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCente
       />
       <TextField
         field="country"
-        label="Country"
+        label="Country or culture"
         value={values.country}
         onChange={update("country")}
         error={errors.country}
         maxLength={COUNTRY_MAX}
         autoComplete="country-name"
       />
-      <TextField
-        field="prepTimeMinutes"
-        label="Preparation time (minutes)"
-        type="number"
-        inputMode="numeric"
-        min={PREP_MIN}
-        max={PREP_MAX}
-        step={1}
-        value={values.prepTimeMinutes}
-        onChange={update("prepTimeMinutes")}
-        error={errors.prepTimeMinutes}
-      />
-      <IngredientTags
+      <div className="filter-row">
+        <TextField
+          field="prepTimeMinutes"
+          label="Total time (minutes)"
+          type="number"
+          inputMode="numeric"
+          min={PREP_MIN}
+          max={PREP_MAX}
+          step={1}
+          value={values.prepTimeMinutes}
+          onChange={update("prepTimeMinutes")}
+          error={errors.prepTimeMinutes}
+        />
+        <TextField
+          field="servings"
+          label="Servings"
+          optional
+          type="number"
+          inputMode="numeric"
+          min={SERVINGS_MIN}
+          max={SERVINGS_MAX}
+          step={1}
+          value={values.servings}
+          onChange={update("servings")}
+          error={errors.servings}
+        />
+      </div>
+      <IngredientEditor
         id={FIELD_IDS.ingredients}
-        tags={ingredients}
+        items={ingredients}
         onChange={setIngredients}
         draft={ingredientDraft}
         onDraftChange={setIngredientDraft}
@@ -165,7 +236,7 @@ export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCente
       />
       <TextField
         field="steps"
-        label="Recipe steps"
+        label="Steps"
         help="Write each step on its own line."
         multiline
         rows={6}
@@ -174,6 +245,68 @@ export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCente
         error={errors.steps}
         maxLength={STEPS_MAX}
       />
+
+      <fieldset className="field chip-group">
+        <legend>
+          Dietary <span className="optional">(optional)</span>
+        </legend>
+        <p className="field-help">Tick everything the recipe already is, as written.</p>
+        {DIETARY.map(({ value, label }) => (
+          <label key={value} className="chip">
+            <input
+              id={`recipe-dietary-${value}`}
+              type="checkbox"
+              checked={dietary.includes(value)}
+              onChange={() => toggleDietary(value)}
+            />
+            <span>{label}</span>
+          </label>
+        ))}
+        {errors.dietary && <p className="field-error">{errors.dietary}</p>}
+      </fieldset>
+
+      <TextField
+        field="story"
+        label="The story behind it"
+        optional
+        help="Where it comes from, when your family makes it, or what it means to you."
+        multiline
+        rows={4}
+        value={values.story}
+        onChange={update("story")}
+        error={errors.story}
+        maxLength={STORY_MAX}
+      />
+      <div className="filter-row">
+        <TextField
+          field="sharedBy"
+          label="Your name"
+          optional
+          help="Leave blank to share anonymously."
+          value={values.sharedBy}
+          onChange={update("sharedBy")}
+          error={errors.sharedBy}
+          maxLength={SHARED_BY_MAX}
+          autoComplete="given-name"
+        />
+        <TextField
+          field="community"
+          label="Campus group"
+          optional
+          help="A club, dorm or class."
+          value={values.community}
+          onChange={update("community")}
+          error={errors.community}
+          maxLength={COMMUNITY_MAX}
+          list="community-options"
+          autoComplete="off"
+        />
+      </div>
+      <datalist id="community-options">
+        {communities.map((community) => (
+          <option key={community} value={community} />
+        ))}
+      </datalist>
 
       {formError && (
         <p className="form-error" role="alert">

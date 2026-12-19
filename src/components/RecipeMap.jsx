@@ -1,15 +1,19 @@
-import { divIcon, icon } from "leaflet";
-import { forwardRef, useEffect } from "react";
-import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
-import { formatPrepTime } from "../format.js";
-import markerUrl from "../map-marker.webp";
+import { divIcon, point } from "leaflet";
+import { forwardRef, useEffect, useRef } from "react";
+import { MapContainer, Marker, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
+import MarkerClusterGroup from "./MarkerClusterGroup.jsx";
 
-const recipeIcon = icon({
-  iconUrl: markerUrl,
-  iconSize: [36, 36],
-  iconAnchor: [18, 36],
-  popupAnchor: [0, -32],
-});
+const pinIcon = (selected) =>
+  divIcon({
+    className: `recipe-pin${selected ? " recipe-pin-selected" : ""}`,
+    html: '<span class="recipe-pin-shape"></span>',
+    iconSize: [30, 40],
+    iconAnchor: [15, 40],
+    tooltipAnchor: [0, -36],
+  });
+
+const recipeIcon = pinIcon(false);
+const selectedIcon = pinIcon(true);
 
 const draftIcon = divIcon({
   className: "draft-pin",
@@ -17,6 +21,16 @@ const draftIcon = divIcon({
   iconSize: [28, 28],
   iconAnchor: [14, 14],
 });
+
+function clusterIcon(cluster) {
+  const count = cluster.getChildCount();
+  const size = count < 10 ? 36 : count < 50 ? 44 : 52;
+  return divIcon({
+    html: `<span>${count}</span>`,
+    className: "recipe-cluster",
+    iconSize: point(size, size, true),
+  });
+}
 
 /** Plain {lat, lng} with longitude wrapped into -180..180, as the API expects. */
 export function toLocation(latLng) {
@@ -35,7 +49,7 @@ function MapAccessibility({ label, describedBy }) {
   return null;
 }
 
-// The map narrows when the form panel opens; tell Leaflet so its centre and tiles stay correct.
+// The map changes size when the side panel changes; tell Leaflet so its centre and tiles stay correct.
 function TrackContainerSize() {
   const map = useMap();
   useEffect(() => {
@@ -47,70 +61,95 @@ function TrackContainerSize() {
   return null;
 }
 
-function MapClicks({ onPick }) {
+function MapClicks({ onClick }) {
   useMapEvents({
     click(event) {
-      onPick(toLocation(event.latlng), event.target.getContainer());
+      onClick(toLocation(event.latlng));
     },
   });
   return null;
 }
 
-/** Leaflet map with a marker per saved recipe and, while adding, a draggable pin. */
-const RecipeMap = forwardRef(function RecipeMap({ recipes, draft, onPick, onMoveDraft, describedBy }, ref) {
+/** Brings the selected recipe into view, opening its cluster if it is inside one. */
+function FocusSelected({ selected, clusterRef, markerRefs }) {
+  const map = useMap();
+  const lastFocused = useRef(null);
+  useEffect(() => {
+    if (!selected || lastFocused.current === selected.id) {
+      if (!selected) lastFocused.current = null;
+      return;
+    }
+    lastFocused.current = selected.id;
+    const marker = markerRefs.current.get(selected.id);
+    const cluster = clusterRef.current;
+    if (marker && cluster?.hasLayer(marker)) {
+      cluster.zoomToShowLayer(marker, () => map.panTo(marker.getLatLng()));
+    } else {
+      map.setView([selected.location.lat, selected.location.lng], Math.max(map.getZoom(), 5));
+    }
+  }, [map, selected, clusterRef, markerRefs]);
+  return null;
+}
+
+/**
+ * Leaflet map: a clustered marker per recipe, the selected recipe highlighted,
+ * and, while adding a recipe, a draggable pin.
+ */
+const RecipeMap = forwardRef(function RecipeMap(
+  { recipes, selected, onSelect, draft, onMapClick, onMoveDraft, describedBy },
+  ref,
+) {
+  const clusterRef = useRef(null);
+  const markerRefs = useRef(new Map());
+
   return (
-    <MapContainer
-      ref={ref}
-      className="recipe-map"
-      center={[20, 0]}
-      zoom={2}
-      minZoom={2}
-      worldCopyJump
-    >
+    <MapContainer ref={ref} className="recipe-map" center={[20, 10]} zoom={2} minZoom={2} worldCopyJump>
       <MapAccessibility label="World map of recipes" describedBy={describedBy} />
       <TrackContainerSize />
       <TileLayer
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
       />
-      <MapClicks onPick={onPick} />
+      <MapClicks onClick={onMapClick} />
+      <FocusSelected selected={selected} clusterRef={clusterRef} markerRefs={markerRefs} />
 
-      {recipes.map((recipe) => (
-        <Marker
-          key={recipe.id}
-          position={[recipe.location.lat, recipe.location.lng]}
-          icon={recipeIcon}
-          alt={`${recipe.name} (${recipe.country})`}
-          title={recipe.name}
-        >
-          <Popup>
-            <article className="recipe-popup">
-              <h3>{recipe.name}</h3>
-              <p>
-                {recipe.country} · {formatPrepTime(recipe.prepTimeMinutes)}
-              </p>
-              <ul className="tag-list" aria-label="Ingredients">
-                {recipe.ingredients.map((ingredient) => (
-                  <li key={ingredient} className="tag">
-                    {ingredient}
-                  </li>
-                ))}
-              </ul>
-              <details className="recipe-steps">
-                <summary>Steps</summary>
-                <p>{recipe.steps}</p>
-              </details>
-            </article>
-          </Popup>
-        </Marker>
-      ))}
+      <MarkerClusterGroup
+        ref={clusterRef}
+        chunkedLoading
+        showCoverageOnHover={false}
+        maxClusterRadius={45}
+        iconCreateFunction={clusterIcon}
+      >
+        {recipes.map((recipe) => {
+          const isSelected = recipe.id === selected?.id;
+          return (
+            <Marker
+              key={recipe.id}
+              ref={(marker) => {
+                if (marker) markerRefs.current.set(recipe.id, marker);
+                else markerRefs.current.delete(recipe.id);
+              }}
+              position={[recipe.location.lat, recipe.location.lng]}
+              icon={isSelected ? selectedIcon : recipeIcon}
+              title={`${recipe.name}, ${recipe.country}`}
+              zIndexOffset={isSelected ? 1000 : 0}
+              eventHandlers={{ click: () => onSelect(recipe.id) }}
+            >
+              <Tooltip direction="top">
+                <strong>{recipe.name}</strong> · {recipe.country}
+              </Tooltip>
+            </Marker>
+          );
+        })}
+      </MarkerClusterGroup>
 
       {draft && (
         <Marker
           position={[draft.lat, draft.lng]}
           icon={draftIcon}
-          title="New recipe location"
+          title="New recipe location (drag to move)"
           draggable
+          zIndexOffset={2000}
           eventHandlers={{ dragend: (event) => onMoveDraft(toLocation(event.target.getLatLng())) }}
         />
       )}
