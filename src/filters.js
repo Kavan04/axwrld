@@ -23,12 +23,20 @@ const fold = (text) =>
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
 
-/** True when a search query matches the recipe's name, country, community or any ingredient. */
+/** True when a search query matches the dish, culture, who shared it, where, their group, or an ingredient. */
 export function matchesQuery(recipe, query) {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;
   const haystack = fold(
-    [recipe.name, recipe.country, recipe.community, ...recipe.ingredients.map((item) => item.name)].join(" "),
+    [
+      recipe.name,
+      recipe.country,
+      recipe.community,
+      recipe.sharedBy,
+      recipe.place?.name,
+      recipe.place?.code,
+      ...recipe.ingredients.map((item) => item.name),
+    ].join(" "),
   );
   return words.every((word) => haystack.includes(word));
 }
@@ -59,6 +67,27 @@ const sortedUnique = (values) =>
   [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b));
 
 /** Counts for the header, and the choices for the country and community filters. */
+/**
+ * What the map shows over each building: how many matching dishes were shared there and by whom.
+ * Returns a Map of placeId -> { name, location, count, people } (people newest first, no repeats).
+ */
+export function placeActivity(recipes) {
+  const activity = new Map();
+  for (const recipe of recipes) {
+    if (!recipe.place) continue;
+    const entry = activity.get(recipe.place.id) ?? {
+      name: recipe.place.name,
+      location: recipe.location,
+      count: 0,
+      people: [],
+    };
+    entry.count += 1;
+    if (!entry.people.includes(recipe.sharedBy)) entry.people.push(recipe.sharedBy);
+    activity.set(recipe.place.id, entry);
+  }
+  return activity;
+}
+
 export function communityStats(recipes) {
   const countries = sortedUnique(recipes.map((recipe) => recipe.country));
   const communities = sortedUnique(recipes.map((recipe) => recipe.community));
@@ -68,5 +97,6 @@ export function communityStats(recipes) {
       .map((recipe) => recipe.sharedBy.trim().toLocaleLowerCase())
       .filter((name) => name && name !== STARTER_SET.toLocaleLowerCase()),
   );
-  return { recipes: recipes.length, countries, communities, contributors: contributors.size };
+  const places = new Set(recipes.map((recipe) => recipe.place?.id).filter(Boolean));
+  return { recipes: recipes.length, countries, communities, contributors: contributors.size, places: places.size };
 }

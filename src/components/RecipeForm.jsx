@@ -13,11 +13,16 @@ import {
   STORY_MAX,
 } from "../../shared/limits.js";
 import { DEFAULT_SOURCING, DIETARY } from "../../shared/recipeOptions.js";
+import { PLACE_KIND_LABELS } from "../../shared/campuses.js";
 import { validateRecipe } from "../../shared/validateRecipe.js";
-import { formatLocation } from "../format.js";
+import { photoToDataUrl } from "../photo.js";
 import IngredientEditor from "./IngredientEditor.jsx";
 
+const KIND_ORDER = ["residence", "union", "dining", "library", "recreation", "academic"];
+
 const FIELD_IDS = {
+  photo: "recipe-photo",
+  place: "recipe-place",
   name: "recipe-name",
   country: "recipe-country",
   prepTimeMinutes: "recipe-prep-time",
@@ -31,9 +36,10 @@ const FIELD_IDS = {
 };
 
 const FIELD_ORDER = [
-  "location",
+  "photo",
   "name",
   "country",
+  "place",
   "prepTimeMinutes",
   "servings",
   "ingredients",
@@ -43,6 +49,8 @@ const FIELD_ORDER = [
   "sharedBy",
   "community",
 ];
+
+const SHARER_KEY = "axwrld:sharedBy";
 
 const EMPTY_VALUES = {
   name: "",
@@ -94,8 +102,13 @@ const TextField = forwardRef(function TextField(
  * The add-recipe form. `onSubmit` receives the validated recipe and returns a promise;
  * if it rejects, the error's message (and any per-field messages) are shown in the form.
  */
-export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCenter, communities = [] }) {
-  const [values, setValues] = useState(EMPTY_VALUES);
+export default function RecipeForm({ campus, places, placeId, onPlaceChange, onSubmit, onCancel, communities = [] }) {
+  const [values, setValues] = useState(() => ({
+    ...EMPTY_VALUES,
+    sharedBy: (typeof localStorage !== "undefined" && localStorage.getItem(SHARER_KEY)) || "",
+  }));
+  const [photo, setPhoto] = useState("");
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [ingredients, setIngredients] = useState([]);
   const [ingredientDraft, setIngredientDraft] = useState("");
   const [draftSourcing, setDraftSourcing] = useState(DEFAULT_SOURCING);
@@ -104,11 +117,26 @@ export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCente
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
   const nameRef = useRef(null);
-  const locationRef = useRef(null);
+  const savedSharer = useRef(values.sharedBy);
 
   useEffect(() => {
     nameRef.current?.focus();
   }, []);
+
+  async function choosePhoto(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setPhotoBusy(true);
+    try {
+      setPhoto(await photoToDataUrl(file));
+      setErrors(({ photo: _photo, ...rest }) => rest);
+    } catch (error) {
+      setErrors((current) => ({ ...current, photo: error.message }));
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
 
   const update = (field) => (event) => setValues((current) => ({ ...current, [field]: event.target.value }));
 
@@ -120,8 +148,7 @@ export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCente
     setErrors(fieldErrors);
     setFormError(message);
     const first = FIELD_ORDER.find((field) => fieldErrors[field]);
-    if (first === "location") locationRef.current?.focus();
-    else if (first) document.getElementById(FIELD_IDS[first])?.focus();
+    if (first) document.getElementById(FIELD_IDS[first])?.focus();
   }
 
   async function handleSubmit(event) {
@@ -139,8 +166,10 @@ export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCente
       ...values,
       ingredients: allIngredients,
       dietary,
-      location,
-    });
+      photo,
+      campus: campus.id,
+      placeId: placeId ?? "",
+    }, { places });
     if (fieldErrors) {
       const count = Object.keys(fieldErrors).length;
       showErrors(fieldErrors, `Please fix ${count} ${count === 1 ? "field" : "fields"} before saving.`);
@@ -152,6 +181,11 @@ export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCente
     setSaving(true);
     try {
       await onSubmit(value);
+      try {
+        localStorage.setItem(SHARER_KEY, value.sharedBy);
+      } catch {
+        // Private browsing: just don't remember the name.
+      }
     } catch (error) {
       setSaving(false);
       showErrors(error.fields || {}, `The recipe was not saved. ${error.message}`);
@@ -159,7 +193,10 @@ export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCente
   }
 
   const isDirty =
-    Object.values(values).some((value) => value.trim() !== "") ||
+    Object.entries(values).some(([field, value]) =>
+      field === "sharedBy" ? value.trim() !== savedSharer.current.trim() : value.trim() !== "",
+    ) ||
+    photo !== "" ||
     ingredients.length > 0 ||
     ingredientDraft.trim() !== "" ||
     dietary.length > 0;
@@ -183,32 +220,41 @@ export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCente
 
   return (
     <form className="recipe-form" onSubmit={handleSubmit} onKeyDown={handleKeyDown} noValidate>
-      <h2 id="recipe-form-heading">Pin a recipe</h2>
-      <p className="form-intro">
-        Share a dish from home, or one you love, and pin it where it comes from.
+      <h2 id="recipe-form-heading" className="large-title">
+        Share a dish
+      </h2>
+      <p className="subtle form-intro">
+        Something from home, tagged to the place on campus where you make it.
       </p>
 
-      <div
-        className="field location-field"
-        ref={locationRef}
-        tabIndex={-1}
-        role="group"
-        aria-labelledby="recipe-location-label recipe-location-value"
-        aria-describedby={errors.location ? "recipe-location-error" : undefined}
-      >
-        <p className="location-value">
-          <span className="field-label" id="recipe-location-label">
-            Pinned at:
-          </span>{" "}
-          <span id="recipe-location-value">{location ? formatLocation(location) : "No pin yet"}</span>
-        </p>
-        <p className="field-help">Click the map or drag the pin to move it, or pan the map and use its centre.</p>
-        <button type="button" className="button button-secondary" onClick={onUseMapCenter}>
-          Use map centre
-        </button>
-        {errors.location && (
-          <p className="field-error" id="recipe-location-error">
-            {errors.location}
+      <div className="field">
+        <span className="field-label">
+          Photo <span className="optional">(optional)</span>
+        </span>
+        <label className={`photo-drop${photo ? " has-photo" : ""}`} htmlFor={FIELD_IDS.photo}>
+          {photo ? (
+            <img src={photo} alt="Your dish" />
+          ) : (
+            <span className="photo-drop-hint">{photoBusy ? "Preparing photo…" : "Add a photo of your dish"}</span>
+          )}
+        </label>
+        <input
+          id={FIELD_IDS.photo}
+          className="visually-hidden"
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/heic"
+          onChange={choosePhoto}
+          aria-invalid={errors.photo ? "true" : undefined}
+          aria-describedby={errors.photo ? `${FIELD_IDS.photo}-error` : undefined}
+        />
+        {photo && (
+          <button type="button" className="text-btn" onClick={() => setPhoto("")}>
+            Remove photo
+          </button>
+        )}
+        {errors.photo && (
+          <p id={`${FIELD_IDS.photo}-error`} className="field-error">
+            {errors.photo}
           </p>
         )}
       </div>
@@ -225,13 +271,48 @@ export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCente
       />
       <TextField
         field="country"
-        label="Country or culture"
+        label="Culture or country"
         value={values.country}
         onChange={update("country")}
         error={errors.country}
         maxLength={COUNTRY_MAX}
         autoComplete="country-name"
       />
+
+      <div className="field">
+        <label htmlFor={FIELD_IDS.place}>Where on campus</label>
+        <p className="field-help" id={`${FIELD_IDS.place}-help`}>
+          The hall or building where you cook or share it. You can also tap a building on the map.
+        </p>
+        <select
+          id={FIELD_IDS.place}
+          value={placeId ?? ""}
+          onChange={(event) => onPlaceChange(event.target.value || null)}
+          aria-invalid={errors.place ? "true" : undefined}
+          aria-describedby={[`${FIELD_IDS.place}-help`, errors.place ? `${FIELD_IDS.place}-error` : null]
+            .filter(Boolean)
+            .join(" ")}
+        >
+          <option value="">Choose a place</option>
+          {KIND_ORDER.map((kind) => {
+            const group = places.filter((place) => place.kind === kind);
+            return group.length ? (
+              <optgroup key={kind} label={PLACE_KIND_LABELS[kind]}>
+                {group.map((place) => (
+                  <option key={place.id} value={place.id}>
+                    {place.name}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null;
+          })}
+        </select>
+        {errors.place && (
+          <p id={`${FIELD_IDS.place}-error`} className="field-error">
+            {errors.place}
+          </p>
+        )}
+      </div>
       <div className="filter-row">
         <TextField
           field="prepTimeMinutes"
@@ -316,8 +397,7 @@ export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCente
         <TextField
           field="sharedBy"
           label="Your name"
-          optional
-          help="Leave blank to share anonymously."
+          help="How other students will see you, like “Josh” or “Josh M.”"
           value={values.sharedBy}
           onChange={update("sharedBy")}
           error={errors.sharedBy}
@@ -328,7 +408,7 @@ export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCente
           field="community"
           label="Campus group"
           optional
-          help="A club, dorm or class."
+          help="A club, team or class."
           value={values.community}
           onChange={update("community")}
           error={errors.community}
@@ -350,10 +430,10 @@ export default function RecipeForm({ location, onSubmit, onCancel, onUseMapCente
       )}
 
       <div className="form-actions">
-        <button type="submit" className="button" disabled={saving}>
-          {saving ? "Saving…" : "Save recipe"}
+        <button type="submit" className="btn btn-primary btn-large" disabled={saving || photoBusy}>
+          {saving ? "Sharing…" : "Share dish"}
         </button>
-        <button type="button" className="button button-secondary" onClick={handleCancelClick}>
+        <button type="button" className="btn btn-quiet" onClick={handleCancelClick}>
           Cancel
         </button>
       </div>

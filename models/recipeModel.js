@@ -31,6 +31,16 @@ const ingredientSchema = new mongoose.Schema(
   { _id: false },
 );
 
+const placeSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true },
+    name: { type: String, required: true },
+    code: { type: String, default: "" },
+    kind: { type: String, default: "academic" },
+  },
+  { _id: false },
+);
+
 const recipeSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: NAME_MAX },
@@ -50,6 +60,10 @@ const recipeSchema = new mongoose.Schema(
     sharedBy: { type: String, trim: true, maxlength: SHARED_BY_MAX, default: "" },
     community: { type: String, trim: true, maxlength: COMMUNITY_MAX, default: "" },
     location: { type: locationSchema, required: true },
+    campus: { type: String, index: true },
+    place: { type: placeSchema },
+    // A resized photo as a data URL. Left out of list responses; served by GET /recipes/:id/photo.
+    photo: { type: String, default: "", select: false },
   },
   { timestamps: true },
 );
@@ -62,9 +76,12 @@ export const Recipe = mongoose.models.Recipe || mongoose.model("Recipe", recipeS
  * strings; they are returned as grocery-store items so the client sees one shape.
  */
 export function toPublicRecipe(doc) {
-  const { _id, __v, ...rest } = doc;
+  const { _id, __v, photo, ...rest } = doc;
   return {
     ...rest,
+    hasPhoto: Boolean(photo) || Boolean(rest.hasPhoto),
+    campus: rest.campus ?? null,
+    place: rest.place ?? null,
     id: String(_id),
     servings: rest.servings ?? null,
     story: rest.story ?? "",

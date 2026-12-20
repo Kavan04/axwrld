@@ -104,7 +104,7 @@ export default function IngredientEditor({
           onChange={onDraftSourcingChange}
           label="Where to get the new ingredient"
         />
-        <button type="button" className="button button-secondary" onClick={addDraft}>
+        <button type="button" className="btn btn-quiet" onClick={addDraft}>
           Add
         </button>
       </div>

@@ -148,6 +148,7 @@ describe("filters", () => {
       countries: ["France", "Nepal", "Nigeria"],
       communities: ["ASA"],
       contributors: 1,
+      places: 0,
     });
   });
 });

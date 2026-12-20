@@ -41,24 +41,22 @@ Together, these components offer an immersive, culturally enriched cooking exper
 3. **Frontend** (`src/`): React, React-Leaflet, Leaflet and Leaflet.markercluster, built with Vite
 4. **AI Chef** (phase 2): Python, Flask and Ollama (`main.py`)
 
-## The recipe map (phase 1)
+## Taste your campus (phase 1)
 
-axwrld is a community map of home cooking, built as a campus connector. Students pin the dishes they grew up with (or love) where those dishes come from, and classmates discover them, along with how easy every ingredient is to find nearby.
+axwrld is a cultural food-sharing world built around university campuses. Students share the dishes they grew up with, tagged to the real place on campus where they cook or share them, so classmates can discover each other's cultures without travelling anywhere. "Josh from Crumley Hall" shares his shakshuka; it appears on Crumley Hall on the 3D campus map, and anyone browsing UNT can open the building, meet Josh's dish and read the story behind it.
 
-What you can do on the page:
+What you can do:
 
-- **Explore the map.** Every recipe is a pin at its place of origin. Nearby pins group into numbered clusters that split apart as you zoom in. Select a pin, or a recipe in the list, to open it.
-- **Search and filter.** Search by dish, country, campus group or ingredient (accents and case are ignored). Filter by dietary needs (vegetarian, vegan, gluten-free, dairy-free, nut-free, halal, kosher), country, total time, campus group, and **Easy to source only** (every ingredient is local or at a regular grocery store). The map and the list always show the same matches.
-- **Read a recipe.** The full view shows the dish's story, its dietary tags, servings and time, numbered steps, who shared it and their campus group, and its ingredients grouped by where to get them:
-  - **Local**: farmers market, campus garden, or easy to grow
-  - **Grocery store**: any regular supermarket
-  - **Specialty or online**: an international market, or order it online
+- **Browse your campus.** The first screen floats over the campus as it slowly turns. **Browse your campus** opens the campus picker; the choice is remembered and kept in the address (`/?campus=unt`).
+- **Explore the 3D campus.** The surrounding city stays a flat map; campus buildings rise in 3D from OpenStreetMap footprints. Buildings where people have shared dishes glow in the campus colour and carry a floating marker with who shared there and how many dishes. Tap any building to open it.
+- **Open a building.** A building shows its dishes, the people cooking there, and **Share a dish from …** with the place already chosen. Shared links open it (`/?campus=unt&place=way/256787473`).
+- **Discover.** Search dishes, people, halls, cultures and ingredients (accents and case are ignored). Filter by **Easy to source**, **30 min or less**, dietary needs (vegetarian, vegan, gluten-free, dairy-free, nut-free, halal, kosher) and culture. The map shows the same matches. **Busy kitchens** lists the places with the most dishes. `/` jumps to search.
+- **Read a dish.** A photo (or a lettered card), who shared it and where they cook, time, servings, dietary tags, the story, ingredients grouped by where to get them (**Local**, **Grocery store**, **Specialty or online**, each with an optional "where to find it" note), and numbered steps. **More from …** goes to the building; **Copy link to this dish** copies `/?campus=unt&recipe=<id>`.
+- **Share a dish.** Add a photo (shrunk in the browser before upload), the dish, its culture, **where on campus** (pick from the list, grouped by residence halls, union, libraries and so on, or tap a building on the map), time, ingredients with where to get each, steps, dietary tags, the story, your name (remembered for next time) and an optional campus group. Escape or Cancel asks before throwing away a started dish. Everything works with the keyboard.
 
-  Each ingredient can carry a short "where to find it" note (for example "Latin market on Main St"), and a bar shows at a glance how much of the shopping is easy.
-- **Share a recipe.** The address bar follows the open recipe (`/?recipe=<id>`), and **Copy link to this recipe** copies it, so a link dropped in a group chat opens straight to the dish.
-- **Pin a recipe.** Choose **Pin a recipe**, then click the map where the dish comes from (or drag the green pin, or pan and choose **Use map centre**). Add ingredients one at a time with where to get each, steps one per line, any dietary tags, and optionally the story behind it, your name and your campus group. The new recipe opens as soon as it is saved. Everything works with the keyboard.
+The interface follows Apple's design language: system type, translucent glass surfaces over the map (solid when the system asks for reduced transparency), a sheet that sits beside the map on a desktop and rises from the bottom on a phone, and quick, critically damped motion that becomes a plain change under reduced motion.
 
-The header counts recipes, countries and contributors (people who shared under a name).
+**Campuses.** `shared/campuses.js` lists them (UNT for now). Each has its buildings and boundary from OpenStreetMap in `public/campuses/<id>/`, fetched with the `unt-campus-3d` project's `scripts/fetch-osm.mjs`. Every named building is a place a dish can be tagged to (117 at UNT); a dish's position is the building's centre, worked out on the server, never sent by the browser. Building heights are mostly estimates, because OpenStreetMap rarely records them.
 
 ### Quick start: one command
 
@@ -69,15 +67,15 @@ npm install
 npm run demo
 ```
 
-Open **http://localhost:3000**. `npm run demo` starts a local MongoDB (data kept in `.mongo-data/`, which is git-ignored), adds the starter recipes, and runs the API on port 5050 and the frontend on port 3000. The first run downloads MongoDB, which can take a minute. Stop it with Ctrl+C. `PORT` and `WEB_PORT` change the two ports.
+Open **http://localhost:3000**. The map needs an internet connection for its street tiles (OpenFreeMap, no key needed). `npm run demo` starts a local MongoDB (data kept in `.mongo-data/`, which is git-ignored), adds the starter recipes, and runs the API on port 5050 and the frontend on port 3000. The first run downloads MongoDB, which can take a minute. Stop it with Ctrl+C. `PORT` and `WEB_PORT` change the two ports, and `MONGO_DATA_DIR` the data folder.
 
 To start over with only the starter recipes, stop the demo and delete `.mongo-data/`.
 
 ### Starter recipes
 
-`data/seedRecipes.js` holds 32 starter recipes so the map is not empty on day one: the 15 dishes in `recipe.json` (India, Nigeria, Nepal) plus 17 more from Mexico, Japan, Italy, Ethiopia, South Korea, Lebanon, Vietnam, Peru, the Philippines, Morocco, Brazil, China, Jamaica, Greece, Turkey, Poland and Venezuela. Each has a short cultural note, dietary tags that match its ingredients as written, and ingredient sourcing that assumes a typical US college town. They are credited to "axwrld starter set", which is not counted as a contributor.
+`data/seedRecipes.js` holds 32 starter recipes so campus is not empty on day one: the 15 dishes in `recipe.json` (India, Nigeria, Nepal) plus 17 more from Mexico, Japan, Italy, Ethiopia, South Korea, Lebanon, Vietnam, Peru, the Philippines, Morocco, Brazil, China, Jamaica, Greece, Turkey, Poland and Venezuela. Each has a short cultural note, dietary tags that match its ingredients as written, and ingredient sourcing that assumes a typical US college town. They are spread across UNT's 15 residence halls and the University Union, and shown as "axwrld starter recipe", never as a student.
 
-`npm run seed` adds any starter recipe that is not in the database yet (matched by name and country). Running it again adds nothing, and it never changes a recipe someone already saved.
+`npm run seed` adds any starter recipe that is not in the database yet (matched by name and country). Running it again adds nothing, and it never changes a recipe someone already saved. Starter recipes saved before campuses existed are moved onto their campus place; a student's own recipe is never touched.
 
 ### Running the pieces separately
 
@@ -100,7 +98,8 @@ Use this to run against your own MongoDB (a local install, Docker or MongoDB Atl
 
 ### API
 
-- `GET /recipes` lists recipes, newest first, at most 1000 (the page says so when the cap is reached).
+- `GET /recipes` lists recipes, newest first, at most 1000. `?campus=unt` lists one campus's. Photos are left out; `hasPhoto` says whether there is one.
+- `GET /recipes/:id/photo` returns a recipe's photo as an image, or `404`.
 - `GET /recipes/:id` returns one recipe, or `404 { "error": "Recipe not found." }`. Shared links use it to open a recipe that is past the 1000 cap.
 - `POST /recipes` saves a recipe and returns `201` with it, or `400` with `{ "error": "Invalid fields: …", "fields": { "<field>": "<message>" } }`. Example body:
   ```json
@@ -119,10 +118,12 @@ Use this to run against your own MongoDB (a local install, Docker or MongoDB Atl
     "dietary": ["dairy-free", "gluten-free"],
     "sharedBy": "Tolu",
     "community": "African Students Association",
-    "location": { "lat": 6.5244, "lng": 3.3792 }
+    "campus": "unt",
+    "placeId": "way/256787473",
+    "photo": "data:image/jpeg;base64,…"
   }
   ```
-  Required: `name`, `country`, `prepTimeMinutes` (whole minutes, 1 to 10080), `ingredients` (1 to 50), `steps`, `location`. Optional: `servings` (1 to 100), `story`, `dietary`, `sharedBy`, `community`.
+  Required: `name`, `country`, `prepTimeMinutes` (whole minutes, 1 to 10080), `ingredients` (1 to 50), `steps`, `sharedBy`, `campus`, and `placeId` (the OpenStreetMap id of a named building on that campus). Optional: `servings` (1 to 100), `story`, `dietary`, `community`, `photo` (a JPEG, PNG or WebP data URL of at most 450 KB). The response carries `place` (`id`, `name`, `code`, `kind`) and `location`, the building's centre.
 
   - `sourcing` is `local`, `grocery` or `specialty`, and defaults to `grocery`. An ingredient may also be a plain string, which is saved as a grocery-store item. Names and notes are trimmed, and duplicate names are dropped case-insensitively (the first one wins).
   - `dietary` takes `vegetarian`, `vegan`, `gluten-free`, `dairy-free`, `nut-free`, `halal` and `kosher`. A vegan recipe is also saved as vegetarian and dairy-free, so the Vegetarian filter finds it.

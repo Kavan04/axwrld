@@ -1,6 +1,6 @@
 // Starter recipes so the map is not empty on a fresh install. The first fifteen
 // come from recipe.json (the AI Chef's data); the rest add more of the world.
-// Each is pinned to a city or region the dish is closely associated with.
+// Each is tagged to a place on the UNT campus (see UNT_HOMES below).
 // `npm run seed` adds any of these that are not in the database yet.
 //
 // Sourcing assumes a typical US college town:
@@ -19,13 +19,42 @@ const AFRICAN = "African or Caribbean market, or online";
 const EAST_ASIAN = "Asian grocery, or online";
 const LATIN = "Latin market, or online";
 
-const recipe = (fields) => ({ servings: 4, sharedBy: STARTER, community: "", ...fields });
+// Starter recipes live where students cook and eat on campus: the residence halls,
+// which have community kitchens, and the University Union. They are spread across
+// these in turn, so every hall has something to discover on day one.
+const UNT_HOMES = [
+  "way/518915908", // University Union
+  "way/256787473", // Crumley Hall
+  "way/256787474", // Bruce Hall
+  "way/256782041", // Clark Hall
+  "way/260409852", // Honors Hall
+  "way/696277942", // Joe Greene Hall
+  "way/256782043", // Kerr Hall
+  "way/260963199", // Legends Hall
+  "way/256782040", // Maple Hall
+  "way/260225246", // Marquis Hall
+  "way/256787475", // McConnell Hall
+  "way/424945118", // Rawlins Hall
+  "way/260225245", // Terrill Hall
+  "way/197104948", // Traditions Hall
+  "way/260963201", // West Hall
+  "way/260963198", // Santa Fe Square
+];
+
+let count = 0;
+const recipe = (fields) => ({
+  servings: 4,
+  sharedBy: STARTER,
+  community: "",
+  campus: "unt",
+  placeId: UNT_HOMES[count++ % UNT_HOMES.length],
+  ...fields,
+});
 
 export const seedRecipes = [
   recipe({
     name: "Hyderabadi Chicken Biryani",
     country: "India",
-    location: { lat: 17.385, lng: 78.4867 },
     prepTimeMinutes: 90,
     servings: 6,
     dietary: ["gluten-free", "nut-free"],
@@ -53,7 +82,6 @@ export const seedRecipes = [
   recipe({
     name: "Masala Dosa",
     country: "India",
-    location: { lat: 12.9716, lng: 77.5946 },
     prepTimeMinutes: 480,
     dietary: ["vegan", "gluten-free"],
     ingredients: [
@@ -77,7 +105,6 @@ export const seedRecipes = [
   recipe({
     name: "Butter Chicken",
     country: "India",
-    location: { lat: 28.6139, lng: 77.209 },
     prepTimeMinutes: 60,
     dietary: ["gluten-free", "nut-free"],
     ingredients: [
@@ -103,7 +130,6 @@ export const seedRecipes = [
   recipe({
     name: "Paneer Tikka",
     country: "India",
-    location: { lat: 31.634, lng: 74.8723 },
     prepTimeMinutes: 30,
     dietary: ["vegetarian", "gluten-free", "nut-free"],
     ingredients: [
@@ -126,7 +152,6 @@ export const seedRecipes = [
   recipe({
     name: "Chole Bhature",
     country: "India",
-    location: { lat: 28.6562, lng: 77.2303 },
     prepTimeMinutes: 60,
     dietary: ["vegetarian", "nut-free"],
     ingredients: [
@@ -149,7 +174,6 @@ export const seedRecipes = [
   recipe({
     name: "Jollof Rice",
     country: "Nigeria",
-    location: { lat: 6.5244, lng: 3.3792 },
     prepTimeMinutes: 60,
     servings: 6,
     dietary: ["dairy-free", "gluten-free", "nut-free"],
@@ -175,7 +199,6 @@ export const seedRecipes = [
   recipe({
     name: "Egusi Soup",
     country: "Nigeria",
-    location: { lat: 7.3775, lng: 3.947 },
     prepTimeMinutes: 75,
     dietary: ["dairy-free", "gluten-free"],
     ingredients: [
@@ -199,7 +222,6 @@ export const seedRecipes = [
   recipe({
     name: "Suya",
     country: "Nigeria",
-    location: { lat: 12.0022, lng: 8.592 },
     prepTimeMinutes: 30,
     dietary: ["dairy-free"],
     ingredients: [
@@ -222,7 +244,6 @@ export const seedRecipes = [
   recipe({
     name: "Moi Moi",
     country: "Nigeria",
-    location: { lat: 7.1475, lng: 3.3619 },
     prepTimeMinutes: 60,
     dietary: ["vegetarian", "dairy-free", "gluten-free", "nut-free"],
     ingredients: [
@@ -244,7 +265,6 @@ export const seedRecipes = [
   recipe({
     name: "Pounded Yam and Egusi",
     country: "Nigeria",
-    location: { lat: 6.4584, lng: 7.5464 },
     prepTimeMinutes: 75,
     dietary: ["dairy-free", "gluten-free"],
     ingredients: [
@@ -266,7 +286,6 @@ export const seedRecipes = [
   recipe({
     name: "Chicken Momo",
     country: "Nepal",
-    location: { lat: 27.7172, lng: 85.324 },
     prepTimeMinutes: 60,
     dietary: ["dairy-free", "nut-free"],
     ingredients: [
@@ -290,7 +309,6 @@ export const seedRecipes = [
   recipe({
     name: "Dal Bhat",
     country: "Nepal",
-    location: { lat: 28.2096, lng: 83.9856 },
     prepTimeMinutes: 60,
     dietary: ["vegan", "gluten-free", "nut-free"],
     ingredients: [
@@ -313,7 +331,6 @@ export const seedRecipes = [
   recipe({
     name: "Thukpa",
     country: "Nepal",
-    location: { lat: 28.7804, lng: 83.7298 },
     prepTimeMinutes: 45,
     dietary: ["dairy-free", "nut-free"],
     ingredients: [
@@ -336,7 +353,6 @@ export const seedRecipes = [
   recipe({
     name: "Sel Roti",
     country: "Nepal",
-    location: { lat: 27.6644, lng: 85.3188 },
     prepTimeMinutes: 60,
     servings: 8,
     dietary: ["vegetarian", "gluten-free", "nut-free"],
@@ -357,7 +373,6 @@ export const seedRecipes = [
   recipe({
     name: "Gundruk",
     country: "Nepal",
-    location: { lat: 26.9814, lng: 87.3214 },
     prepTimeMinutes: 10080,
     dietary: ["vegan", "gluten-free", "nut-free"],
     ingredients: [local("Mustard greens"), grocery("Salt")],
@@ -375,7 +390,6 @@ export const seedRecipes = [
   recipe({
     name: "Chilaquiles Rojos",
     country: "Mexico",
-    location: { lat: 19.4326, lng: -99.1332 },
     prepTimeMinutes: 30,
     dietary: ["vegetarian", "gluten-free", "nut-free"],
     ingredients: [
@@ -400,7 +414,6 @@ export const seedRecipes = [
   recipe({
     name: "Miso Soup with Tofu",
     country: "Japan",
-    location: { lat: 35.0116, lng: 135.7681 },
     prepTimeMinutes: 20,
     dietary: ["vegan", "nut-free"],
     ingredients: [
@@ -422,7 +435,6 @@ export const seedRecipes = [
   recipe({
     name: "Pasta e Fagioli",
     country: "Italy",
-    location: { lat: 40.8518, lng: 14.2681 },
     prepTimeMinutes: 45,
     dietary: ["vegan", "nut-free"],
     ingredients: [
@@ -446,7 +458,6 @@ export const seedRecipes = [
   recipe({
     name: "Misir Wot",
     country: "Ethiopia",
-    location: { lat: 9.03, lng: 38.74 },
     prepTimeMinutes: 50,
     dietary: ["vegan", "gluten-free", "nut-free"],
     ingredients: [
@@ -469,7 +480,6 @@ export const seedRecipes = [
   recipe({
     name: "Kimchi Jjigae",
     country: "South Korea",
-    location: { lat: 37.5665, lng: 126.978 },
     prepTimeMinutes: 35,
     dietary: ["dairy-free", "nut-free"],
     ingredients: [
@@ -492,7 +502,6 @@ export const seedRecipes = [
   recipe({
     name: "Tabbouleh",
     country: "Lebanon",
-    location: { lat: 33.8938, lng: 35.5018 },
     prepTimeMinutes: 25,
     dietary: ["vegan", "nut-free"],
     ingredients: [
@@ -515,7 +524,6 @@ export const seedRecipes = [
   recipe({
     name: "Phở Bò",
     country: "Vietnam",
-    location: { lat: 21.0278, lng: 105.8342 },
     prepTimeMinutes: 240,
     servings: 6,
     dietary: ["dairy-free", "gluten-free", "nut-free"],
@@ -541,7 +549,6 @@ export const seedRecipes = [
   recipe({
     name: "Ceviche",
     country: "Peru",
-    location: { lat: -12.0464, lng: -77.0428 },
     prepTimeMinutes: 30,
     dietary: ["dairy-free", "gluten-free", "nut-free"],
     ingredients: [
@@ -565,7 +572,6 @@ export const seedRecipes = [
   recipe({
     name: "Chicken Adobo",
     country: "Philippines",
-    location: { lat: 14.5995, lng: 120.9842 },
     prepTimeMinutes: 50,
     dietary: ["dairy-free", "nut-free"],
     ingredients: [
@@ -588,7 +594,6 @@ export const seedRecipes = [
   recipe({
     name: "Vegetable Harira",
     country: "Morocco",
-    location: { lat: 34.0181, lng: -5.0078 },
     prepTimeMinutes: 60,
     servings: 6,
     dietary: ["vegan", "nut-free"],
@@ -614,7 +619,6 @@ export const seedRecipes = [
   recipe({
     name: "Pão de Queijo",
     country: "Brazil",
-    location: { lat: -19.9167, lng: -43.9345 },
     prepTimeMinutes: 40,
     servings: 6,
     dietary: ["vegetarian", "gluten-free", "nut-free"],
@@ -637,7 +641,6 @@ export const seedRecipes = [
   recipe({
     name: "Mapo Tofu",
     country: "China",
-    location: { lat: 30.5728, lng: 104.0668 },
     prepTimeMinutes: 25,
     dietary: ["dairy-free", "nut-free"],
     ingredients: [
@@ -661,7 +664,6 @@ export const seedRecipes = [
   recipe({
     name: "Rice and Peas",
     country: "Jamaica",
-    location: { lat: 18.0179, lng: -76.8099 },
     prepTimeMinutes: 45,
     servings: 6,
     dietary: ["vegan", "gluten-free"],
@@ -686,7 +688,6 @@ export const seedRecipes = [
   recipe({
     name: "Spanakopita",
     country: "Greece",
-    location: { lat: 37.9838, lng: 23.7275 },
     prepTimeMinutes: 75,
     servings: 8,
     dietary: ["vegetarian", "nut-free"],
@@ -711,7 +712,6 @@ export const seedRecipes = [
   recipe({
     name: "Menemen",
     country: "Turkey",
-    location: { lat: 41.0082, lng: 28.9784 },
     prepTimeMinutes: 20,
     servings: 2,
     dietary: ["vegetarian", "gluten-free", "nut-free"],
@@ -734,7 +734,6 @@ export const seedRecipes = [
   recipe({
     name: "Pierogi Ruskie",
     country: "Poland",
-    location: { lat: 50.0647, lng: 19.945 },
     prepTimeMinutes: 90,
     servings: 6,
     dietary: ["vegetarian", "nut-free"],
@@ -758,7 +757,6 @@ export const seedRecipes = [
   recipe({
     name: "Arepas con Queso",
     country: "Venezuela",
-    location: { lat: 10.4806, lng: -66.9036 },
     prepTimeMinutes: 30,
     dietary: ["vegetarian", "gluten-free", "nut-free"],
     ingredients: [

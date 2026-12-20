@@ -6,7 +6,7 @@ export function createApp({ corsOrigins = [] } = {}) {
   const app = express();
 
   app.use(cors({ origin: corsOrigins }));
-  app.use(express.json({ limit: "100kb" }));
+  app.use(express.json({ limit: "1mb" }));
 
   app.get("/", (_req, res) => {
     res.json({ status: "ok" });

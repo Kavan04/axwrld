@@ -4,11 +4,17 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { seedRecipes } from "../data/seedRecipes.js";
+import { campusPlaces } from "../lib/campusPlaces.js";
 import { seedMissing } from "../lib/seed.js";
 import { Recipe } from "../models/recipeModel.js";
 import { createApp } from "../server.js";
 
 let mongo;
+const CRUMLEY = "way/256787473";
+const BRUCE = "way/256787474";
+const crumley = campusPlaces("unt").find((place) => place.id === CRUMLEY);
+// A 1×1 transparent PNG.
+const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 const app = createApp({ corsOrigins: ["http://localhost:3000"] });
 
 const validRecipe = () => ({
@@ -26,8 +32,20 @@ const validRecipe = () => ({
   dietary: ["gluten-free", "dairy-free"],
   sharedBy: "Tolu",
   community: "African Students Association",
-  location: { lat: 6.5244, lng: 3.3792 },
+  campus: "unt",
+  placeId: CRUMLEY,
 });
+
+// What the API answers with for validRecipe(): the place comes from the campus map.
+const publicFields = () => {
+  const { placeId, ...rest } = validRecipe();
+  return {
+    ...rest,
+    place: { id: CRUMLEY, name: "Crumley Hall", code: "CRUM", kind: "residence" },
+    location: crumley.location,
+    hasPhoto: false,
+  };
+};
 
 beforeAll(async () => {
   mongo = await MongoMemoryServer.create();
@@ -49,7 +67,7 @@ describe("POST /recipes", () => {
 
     expect(res.status).toBe(201);
     expect(res.body).toEqual({
-      ...validRecipe(),
+      ...publicFields(),
       id: expect.any(String),
       createdAt: expect.any(String),
       updatedAt: expect.any(String),
@@ -57,15 +75,84 @@ describe("POST /recipes", () => {
 
     const stored = await Recipe.findById(res.body.id).lean();
     expect(stored.ingredients).toEqual(validRecipe().ingredients);
-    expect(stored.location).toEqual({ lat: 6.5244, lng: 3.3792 });
+    expect(stored.location).toEqual(crumley.location);
+    expect(stored.campus).toBe("unt");
+  });
+
+  it("places the recipe at the building's centre, ignoring any location the client sends", async () => {
+    const res = await request(app)
+      .post("/recipes")
+      .send({ ...validRecipe(), location: { lat: 1, lng: 2 } });
+    expect(res.status).toBe(201);
+    expect(res.body.location).toEqual(crumley.location);
+    expect(crumley.location.lat).toBeGreaterThan(33.2);
+    expect(crumley.location.lat).toBeLessThan(33.22);
   });
 
   it("fills optional fields with empty defaults", async () => {
-    const { servings, story, dietary, sharedBy, community, ...minimal } = validRecipe();
+    const { servings, story, dietary, community, ...minimal } = validRecipe();
     const res = await request(app).post("/recipes").send(minimal);
 
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ servings: null, story: "", dietary: [], sharedBy: "", community: "" });
+    expect(res.body).toMatchObject({ servings: null, story: "", dietary: [], community: "", hasPhoto: false });
+  });
+
+  it.each([
+    ["missing", undefined, /choose a campus/i],
+    ["unknown", "hogwarts", /choose a campus/i],
+  ])("rejects a %s campus", async (_label, campus) => {
+    const res = await request(app).post("/recipes").send({ ...validRecipe(), campus });
+    expect(res.status).toBe(400);
+    expect(res.body.fields).toEqual({ campus: expect.stringMatching(/choose a campus/i) });
+  });
+
+  it.each([
+    ["missing", undefined, /where on campus/i],
+    ["not on this campus", "way/1", /isn't on this campus/i],
+    ["not text", 42, /where on campus/i],
+  ])("rejects a place that is %s", async (_label, placeId, message) => {
+    const res = await request(app).post("/recipes").send({ ...validRecipe(), placeId });
+    expect(res.status).toBe(400);
+    expect(res.body.fields).toEqual({ place: expect.stringMatching(message) });
+  });
+
+  it("requires the sharer's name", async () => {
+    const res = await request(app).post("/recipes").send({ ...validRecipe(), sharedBy: "   " });
+    expect(res.status).toBe(400);
+    expect(res.body.fields).toEqual({ sharedBy: expect.stringMatching(/required/) });
+  });
+
+  it("stores a photo, leaves it out of lists and serves it on its own", async () => {
+    const created = await request(app).post("/recipes").send({ ...validRecipe(), photo: PNG }).expect(201);
+    expect(created.body.hasPhoto).toBe(true);
+    expect(created.body.photo).toBeUndefined();
+
+    const list = await request(app).get("/recipes");
+    expect(list.body[0].hasPhoto).toBe(true);
+    expect(list.body[0].photo).toBeUndefined();
+    expect((await request(app).get(`/recipes/${created.body.id}`)).body.hasPhoto).toBe(true);
+
+    const photo = await request(app).get(`/recipes/${created.body.id}/photo`);
+    expect(photo.status).toBe(200);
+    expect(photo.headers["content-type"]).toBe("image/png");
+    expect(photo.body.subarray(1, 4).toString()).toBe("PNG");
+  });
+
+  it("answers 404 for the photo of a recipe without one, or of no recipe", async () => {
+    const created = await request(app).post("/recipes").send(validRecipe()).expect(201);
+    expect((await request(app).get(`/recipes/${created.body.id}/photo`)).status).toBe(404);
+    expect((await request(app).get("/recipes/000000000000000000000000/photo")).status).toBe(404);
+    expect((await request(app).get("/recipes/nope/photo")).status).toBe(404);
+  });
+
+  it.each([
+    ["not an image", "data:text/html;base64,PGgxPg==", /JPEG, PNG or WebP/],
+    ["a plain URL", "https://example.com/a.jpg", /JPEG, PNG or WebP/],
+    ["too large", `data:image/jpeg;base64,${"A".repeat(620_000)}`, /KB or smaller/],
+  ])("rejects a photo that is %s", async (_label, photo, message) => {
+    const res = await request(app).post("/recipes").send({ ...validRecipe(), photo });
+    expect(res.status).toBe(400);
+    expect(res.body.fields).toEqual({ photo: expect.stringMatching(message) });
   });
 
   it("accepts plain ingredient names from older clients as grocery-store items", async () => {
@@ -114,7 +201,7 @@ describe("POST /recipes", () => {
 
     expect(res.status).toBe(400);
     expect(Object.keys(res.body.fields).sort()).toEqual(
-      ["country", "ingredients", "location", "name", "prepTimeMinutes", "steps"].sort(),
+      ["campus", "country", "ingredients", "name", "place", "prepTimeMinutes", "sharedBy", "steps"].sort(),
     );
     expect(res.body.error).toMatch(/invalid fields: .*name/i);
     expect(await Recipe.countDocuments()).toBe(0);
@@ -140,20 +227,6 @@ describe("POST /recipes", () => {
     const res = await request(app).post("/recipes").send({ ...validRecipe(), ingredients });
     expect(res.status).toBe(400);
     expect(res.body.fields.ingredients).toMatch(/no more than 50/);
-  });
-
-  it.each([
-    ["latitude out of range", { lat: 91, lng: 0 }],
-    ["longitude out of range", { lat: 0, lng: 181 }],
-    ["missing longitude", { lat: 10 }],
-    ["not an object", "Lagos"],
-    ["a string latitude", { lat: "6.5", lng: 3.3792 }],
-    ["a string longitude", { lat: 6.5244, lng: "3.3792" }],
-  ])("rejects a location with %s", async (_label, location) => {
-    const res = await request(app).post("/recipes").send({ ...validRecipe(), location });
-
-    expect(res.status).toBe(400);
-    expect(res.body.fields).toEqual({ location: expect.any(String) });
   });
 
   it.each([0, -5, 2.5, "soon", null, 20000])("rejects preparation time %s", async (prepTimeMinutes) => {
@@ -211,7 +284,7 @@ describe("GET /recipes", () => {
     await request(app).post("/recipes").send(validRecipe()).expect(201);
     await request(app)
       .post("/recipes")
-      .send({ ...validRecipe(), name: "Pho", country: "Vietnam", location: { lat: 21.03, lng: 105.85 } })
+      .send({ ...validRecipe(), name: "Pho", country: "Vietnam", placeId: BRUCE })
       .expect(201);
 
     const res = await request(app).get("/recipes");
@@ -222,7 +295,8 @@ describe("GET /recipes", () => {
       id: expect.any(String),
       country: "Vietnam",
       ingredients: validRecipe().ingredients,
-      location: { lat: 21.03, lng: 105.85 },
+      campus: "unt",
+      place: { id: BRUCE, name: "Bruce Hall" },
     });
     expect(res.body[0]._id).toBeUndefined();
     expect(res.body[0].__v).toBeUndefined();
@@ -254,7 +328,19 @@ describe("GET /recipes", () => {
       dietary: [],
       sharedBy: "",
       community: "",
+      campus: null,
+      place: null,
+      hasPhoto: false,
     });
+  });
+
+  it("lists only one campus's recipes when asked", async () => {
+    await request(app).post("/recipes").send(validRecipe()).expect(201);
+    await Recipe.collection.insertOne({ ...publicFields(), campus: "elsewhere", name: "Other", createdAt: new Date() });
+
+    expect((await request(app).get("/recipes?campus=unt")).body.map((recipe) => recipe.name)).toEqual(["Jollof rice"]);
+    expect((await request(app).get("/recipes?campus=nowhere")).body).toEqual([]);
+    expect(await request(app).get("/recipes").then((res) => res.body.length)).toBe(2);
   });
 
   it("returns an empty list when nothing is saved", async () => {
@@ -303,10 +389,15 @@ describe("starter recipes", () => {
 
     const res = await request(app).get("/recipes");
     expect(res.body).toHaveLength(seedRecipes.length);
+    const places = new Set();
     for (const recipe of res.body) {
       expect(recipe.ingredients.length).toBeGreaterThan(0);
       expect(recipe.story).not.toBe("");
+      expect(recipe.campus).toBe("unt");
+      expect(recipe.place.kind).toMatch(/residence|union/);
+      places.add(recipe.place.id);
     }
+    expect(places.size).toBe(16);
   });
 
   it("do not overwrite a recipe someone already saved under the same name and country", async () => {
@@ -322,6 +413,27 @@ describe("starter recipes", () => {
   });
 
   it("refuse to load an invalid starter recipe", async () => {
-    await expect(seedMissing([{ ...seedRecipes[0], location: { lat: 200, lng: 0 } }])).rejects.toThrow(/invalid/);
+    await expect(seedMissing([{ ...seedRecipes[0], placeId: "way/1" }])).rejects.toThrow(/invalid/);
+  });
+
+  it("move starter recipes saved before campuses existed onto their campus place", async () => {
+    const { campus, placeId, ...old } = seedRecipes[0];
+    await Recipe.collection.insertOne({ ...old, location: { lat: 10, lng: 10 }, createdAt: new Date() });
+
+    expect(await seedMissing([seedRecipes[0]])).toBe(0);
+    const stored = await Recipe.findOne({ name: old.name }).lean();
+    expect(stored.campus).toBe("unt");
+    expect(stored.place.id).toBe(placeId);
+    expect(stored.location).toEqual(campusPlaces("unt").find((place) => place.id === placeId).location);
+  });
+
+  it("leave a student's own recipe alone even if it has no campus", async () => {
+    const { campus, placeId, ...old } = seedRecipes[0];
+    await Recipe.collection.insertOne({ ...old, sharedBy: "Ana", location: { lat: 10, lng: 10 }, createdAt: new Date() });
+
+    expect(await seedMissing([seedRecipes[0]])).toBe(0);
+    const stored = await Recipe.findOne({ name: old.name }).lean();
+    expect(stored.campus).toBeUndefined();
+    expect(stored.location).toEqual({ lat: 10, lng: 10 });
   });
 });

@@ -11,5 +11,7 @@ export const COMMUNITY_MAX = 80;
 export const SERVINGS_MIN = 1;
 export const SERVINGS_MAX = 100;
 
+export const PHOTO_MAX_BYTES = 450 * 1024; // a resized JPEG; the browser shrinks photos before upload
+
 // Upper bound on markers sent to the map in one GET /recipes response.
 export const MAP_LIMIT = 1000;

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { SOURCING, dietaryLabel } from "../../shared/recipeOptions.js";
 import { formatPrepTime, splitSteps } from "../format.js";
+import { API_URL } from "../api.js";
+import { PLACE_KIND_LABELS } from "../../shared/campuses.js";
+import Avatar, { displayName } from "./Avatar.jsx";
 import SourcingMeter from "./SourcingMeter.jsx";
 
 async function copyText(text) {
@@ -12,7 +15,7 @@ async function copyText(text) {
 }
 
 /** The full recipe: story, ingredients grouped by where to get them, and steps. */
-export default function RecipeDetail({ recipe, onBack, shareUrl }) {
+export default function RecipeDetail({ recipe, onBack, backLabel = "Discover", onOpenPlace, shareUrl }) {
   const headingRef = useRef(null);
   const [copyStatus, setCopyStatus] = useState("");
 
@@ -33,38 +36,55 @@ export default function RecipeDetail({ recipe, onBack, shareUrl }) {
 
   return (
     <article className="recipe-detail" aria-labelledby="recipe-detail-heading">
-      <button type="button" className="link-button back-button" onClick={onBack}>
-        <span aria-hidden="true">←</span> All recipes
+      <button type="button" className="text-btn back-link" onClick={onBack}>
+        <span aria-hidden="true">‹</span> {backLabel}
       </button>
 
+      <div className={`dish-hero${recipe.hasPhoto ? "" : " dish-hero-empty"}`}>
+        {recipe.hasPhoto ? (
+          <img src={`${API_URL}/recipes/${recipe.id}/photo`} alt={recipe.name} />
+        ) : (
+          <span className="dish-hero-letter" aria-hidden="true">
+            {recipe.name.trim()[0]?.toUpperCase()}
+          </span>
+        )}
+        <span className="hero-pill glass">{formatPrepTime(recipe.prepTimeMinutes)}</span>
+        <div className="person-chip glass">
+          <Avatar name={recipe.sharedBy} size={34} />
+          <span className="person-chip-text">
+            <span className="person-chip-name">{displayName(recipe.sharedBy)}</span>
+            <span className="person-chip-meta">
+              {recipe.place ? `cooks at ${recipe.place.name}` : "on campus"}
+            </span>
+          </span>
+        </div>
+      </div>
+
       <header className="recipe-detail-header">
-        <h2 id="recipe-detail-heading" ref={headingRef} tabIndex={-1}>
+        <p className="eyebrow">{recipe.country}</p>
+        <h2 id="recipe-detail-heading" className="display-title" ref={headingRef} tabIndex={-1}>
           {recipe.name}
         </h2>
-        <p className="recipe-detail-meta">
-          {recipe.country} · {formatPrepTime(recipe.prepTimeMinutes)}
-          {recipe.servings ? ` · Serves ${recipe.servings}` : ""}
-        </p>
-        {recipe.dietary.length > 0 && (
-          <ul className="badge-row" aria-label="Dietary">
-            {recipe.dietary.map((tag) => (
-              <li key={tag} className="badge">
-                {dietaryLabel(tag)}
-              </li>
-            ))}
-          </ul>
-        )}
+        <ul className="pill-row" aria-label="About this dish">
+          <li className="pill">{formatPrepTime(recipe.prepTimeMinutes)}</li>
+          {recipe.servings ? <li className="pill">Serves {recipe.servings}</li> : null}
+          {recipe.dietary.map((tag) => (
+            <li key={tag} className="pill pill-diet">
+              {dietaryLabel(tag)}
+            </li>
+          ))}
+        </ul>
       </header>
 
       {recipe.story && (
         <section className="recipe-story" aria-labelledby="story-heading">
-          <h3 id="story-heading">The story</h3>
+          <h3 id="story-heading" className="section-title">The story</h3>
           <p>{recipe.story}</p>
         </section>
       )}
 
       <section aria-labelledby="ingredients-heading">
-        <h3 id="ingredients-heading">Ingredients and where to find them</h3>
+        <h3 id="ingredients-heading" className="section-title">Ingredients and where to find them</h3>
         <SourcingMeter ingredients={recipe.ingredients} />
         {SOURCING.map(({ value, label, description }) => {
           const items = recipe.ingredients.filter((item) => item.sourcing === value);
@@ -90,7 +110,7 @@ export default function RecipeDetail({ recipe, onBack, shareUrl }) {
       </section>
 
       <section aria-labelledby="steps-heading">
-        <h3 id="steps-heading">Steps</h3>
+        <h3 id="steps-heading" className="section-title">Cooking steps</h3>
         {steps.length > 1 ? (
           <ol className="step-list">
             {steps.map((step, index) => (
@@ -103,12 +123,16 @@ export default function RecipeDetail({ recipe, onBack, shareUrl }) {
       </section>
 
       <footer className="recipe-detail-footer">
-        <p className="shared-by">
-          {recipe.sharedBy ? `Shared by ${recipe.sharedBy}` : "Shared anonymously"}
-          {recipe.community ? ` · ${recipe.community}` : ""}
-        </p>
-        <button type="button" className="button button-secondary" onClick={share}>
-          Copy link to this recipe
+        {recipe.place && (
+          <button type="button" className="place-link" onClick={() => onOpenPlace?.(recipe.place.id)}>
+            <span className="place-link-kind">{PLACE_KIND_LABELS[recipe.place.kind] ?? "Campus place"}</span>
+            <span className="place-link-name">More from {recipe.place.name}</span>
+            <span aria-hidden="true">›</span>
+          </button>
+        )}
+        {recipe.community && <p className="subtle">Shared with {recipe.community}</p>}
+        <button type="button" className="btn btn-quiet" onClick={share}>
+          Copy link to this dish
         </button>
         <p className="field-help" aria-live="polite">
           {copyStatus}

@@ -18,7 +18,9 @@ import {
   SHARED_BY_MAX,
   STEPS_MAX,
   STORY_MAX,
+  PHOTO_MAX_BYTES,
 } from "./limits.js";
+import { findCampus } from "./campuses.js";
 import { DIETARY_VALUES, normalizeDietary } from "./recipeOptions.js";
 
 const isPlainObject = (value) =>
@@ -53,8 +55,12 @@ function wholeNumber(raw) {
   return NaN;
 }
 
-function coordinate(value, min, max) {
-  return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max ? value : null;
+const PHOTO_PATTERN = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+/** Bytes a base64 data URL decodes to. */
+export function photoBytes(dataUrl) {
+  const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+  return Math.floor((base64.length * 3) / 4) - (base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0);
 }
 
 function validateIngredients(raw, errors) {
@@ -87,16 +93,18 @@ function validateIngredients(raw, errors) {
 
 /**
  * Validate a recipe as sent to POST /recipes.
+ * `places` is the list of taggable places on the recipe's campus (from placesFromBuildings);
+ * when given, placeId must be one of them.
  * Returns { value } with the cleaned recipe, or { errors } mapping each invalid field to a message.
  */
-export function validateRecipe(body) {
+export function validateRecipe(body, { places } = {}) {
   if (!isPlainObject(body)) {
     return { errors: { body: "Send the recipe as a JSON object." } };
   }
 
   const errors = {};
   const name = requiredText(body, "name", "Recipe name", NAME_MAX, errors);
-  const country = requiredText(body, "country", "Country", COUNTRY_MAX, errors);
+  const country = requiredText(body, "country", "Culture or country", COUNTRY_MAX, errors);
 
   const prepTimeMinutes = wholeNumber(body.prepTimeMinutes);
   if (!Number.isInteger(prepTimeMinutes) || prepTimeMinutes < PREP_MIN || prepTimeMinutes > PREP_MAX) {
@@ -114,7 +122,7 @@ export function validateRecipe(body) {
   const ingredients = validateIngredients(body.ingredients, errors);
   const steps = requiredText(body, "steps", "Recipe steps", STEPS_MAX, errors);
   const story = optionalText(body, "story", "The story", STORY_MAX, errors);
-  const sharedBy = optionalText(body, "sharedBy", "Your name", SHARED_BY_MAX, errors);
+  const sharedBy = requiredText(body, "sharedBy", "Your name", SHARED_BY_MAX, errors);
   const community = optionalText(body, "community", "Community", COMMUNITY_MAX, errors);
 
   let dietary = [];
@@ -126,16 +134,28 @@ export function validateRecipe(body) {
     }
   }
 
-  let location = null;
-  if (!isPlainObject(body.location)) {
-    errors.location = "Location must include lat and lng.";
-  } else {
-    const lat = coordinate(body.location.lat, -90, 90);
-    const lng = coordinate(body.location.lng, -180, 180);
-    if (lat === null || lng === null) {
-      errors.location = "Location needs a latitude between -90 and 90 and a longitude between -180 and 180.";
+  const campus = typeof body.campus === "string" ? body.campus : "";
+  if (!findCampus(campus)) errors.campus = "Choose a campus.";
+
+  // The place is a named building on that campus; its name and position come from the campus data.
+  let place = null;
+  const placeId = typeof body.placeId === "string" ? body.placeId : "";
+  if (!placeId) {
+    errors.place = "Choose where on campus you're sharing this.";
+  } else if (places) {
+    const found = places.find((item) => item.id === placeId);
+    if (found) place = found;
+    else if (!errors.campus) errors.place = "That place isn't on this campus.";
+  }
+
+  let photo = "";
+  if (body.photo !== undefined && body.photo !== null && body.photo !== "") {
+    if (typeof body.photo !== "string" || !PHOTO_PATTERN.test(body.photo)) {
+      errors.photo = "The photo must be a JPEG, PNG or WebP image.";
+    } else if (photoBytes(body.photo) > PHOTO_MAX_BYTES) {
+      errors.photo = `The photo must be ${Math.round(PHOTO_MAX_BYTES / 1024)} KB or smaller.`;
     } else {
-      location = { lat, lng };
+      photo = body.photo;
     }
   }
 
@@ -152,7 +172,11 @@ export function validateRecipe(body) {
       dietary,
       sharedBy,
       community,
-      location,
+      campus,
+      placeId,
+      place: place && { id: place.id, name: place.name, code: place.code, kind: place.kind },
+      location: place?.location ?? null,
+      photo,
     },
   };
 }
