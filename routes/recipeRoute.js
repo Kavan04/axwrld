@@ -1,6 +1,6 @@
 import express from "express";
 import mongoose from "mongoose";
-import { campusPlaces } from "../lib/campusPlaces.js";
+import { loadWorld } from "../lib/world.js";
 import { Recipe, toPublicRecipe } from "../models/recipeModel.js";
 import { MAP_LIMIT } from "../shared/limits.js";
 import { validateRecipe } from "../shared/validateRecipe.js";
@@ -28,8 +28,7 @@ async function findPublic(match, { limit } = {}) {
 
 // Express 5 forwards rejected promises from these handlers to the app's error handler.
 router.get("/", async (req, res) => {
-  const campus = typeof req.query.campus === "string" ? req.query.campus : null;
-  res.json(await findPublic(campus ? { campus } : {}, { limit: MAP_LIMIT }));
+  res.json(await findPublic({}, { limit: MAP_LIMIT }));
 });
 
 // A single recipe, so a shared link still opens one that is past the newest-MAP_LIMIT cap.
@@ -50,11 +49,10 @@ router.get("/:id/photo", async (req, res) => {
 });
 
 router.post("/", async (req, res) => {
-  const places = typeof req.body?.campus === "string" ? campusPlaces(req.body.campus) : null;
-  const { value, errors } = validateRecipe(req.body, { places: places ?? [] });
+  const { value, errors } = validateRecipe(req.body, { world: loadWorld() });
   if (errors) return res.status(400).json(invalidFieldsResponse(errors));
 
-  const { placeId: _placeId, ...doc } = value;
+  const { placeName: _placeName, ...doc } = value;
   try {
     const recipe = await Recipe.create(doc);
     const saved = recipe.toObject();

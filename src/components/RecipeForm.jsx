@@ -13,16 +13,17 @@ import {
   STORY_MAX,
 } from "../../shared/limits.js";
 import { DEFAULT_SOURCING, DIETARY } from "../../shared/recipeOptions.js";
-import { PLACE_KIND_LABELS } from "../../shared/campuses.js";
+import { placeFor, placeLabel } from "../../shared/geo.js";
 import { validateRecipe } from "../../shared/validateRecipe.js";
 import { photoToDataUrl } from "../photo.js";
 import IngredientEditor from "./IngredientEditor.jsx";
 
-const KIND_ORDER = ["residence", "union", "dining", "library", "recreation", "academic"];
+const cityOption = (city) => `${city.name}, ${city.country}`;
 
 const FIELD_IDS = {
   photo: "recipe-photo",
-  place: "recipe-place",
+  location: "recipe-location",
+  placeName: "recipe-place-name",
   name: "recipe-name",
   country: "recipe-country",
   prepTimeMinutes: "recipe-prep-time",
@@ -39,7 +40,8 @@ const FIELD_ORDER = [
   "photo",
   "name",
   "country",
-  "place",
+  "location",
+  "placeName",
   "prepTimeMinutes",
   "servings",
   "ingredients",
@@ -61,6 +63,7 @@ const EMPTY_VALUES = {
   story: "",
   sharedBy: "",
   community: "",
+  placeName: "",
 };
 
 const TextField = forwardRef(function TextField(
@@ -102,7 +105,7 @@ const TextField = forwardRef(function TextField(
  * The add-recipe form. `onSubmit` receives the validated recipe and returns a promise;
  * if it rejects, the error's message (and any per-field messages) are shown in the form.
  */
-export default function RecipeForm({ campus, places, placeId, onPlaceChange, onSubmit, onCancel, communities = [] }) {
+export default function RecipeForm({ world, location, onLocationChange, onSubmit, onCancel, communities = [] }) {
   const [values, setValues] = useState(() => ({
     ...EMPTY_VALUES,
     sharedBy: (typeof localStorage !== "undefined" && localStorage.getItem(SHARER_KEY)) || "",
@@ -118,6 +121,25 @@ export default function RecipeForm({ campus, places, placeId, onPlaceChange, onS
   const [saving, setSaving] = useState(false);
   const nameRef = useRef(null);
   const savedSharer = useRef(values.sharedBy);
+  const [cityQuery, setCityQuery] = useState("");
+  const place = location ? placeFor(world, location) : null;
+  const cityOptions = useRef(null);
+  cityOptions.current ??= new Map(world.cities.map((city) => [cityOption(city), city]));
+
+  // Picking a place fills in the culture when it is still empty; it can be changed.
+  const placeCountry = place?.country ?? "";
+  useEffect(() => {
+    if (placeCountry) setValues((current) => (current.country.trim() ? current : { ...current, country: placeCountry }));
+  }, [placeCountry]);
+
+  function chooseCity(text) {
+    setCityQuery(text);
+    const city = cityOptions.current.get(text.trim());
+    if (city) {
+      onLocationChange({ lat: city.lat, lng: city.lng });
+      setErrors(({ location: _location, ...rest }) => rest);
+    }
+  }
 
   useEffect(() => {
     nameRef.current?.focus();
@@ -167,9 +189,8 @@ export default function RecipeForm({ campus, places, placeId, onPlaceChange, onS
       ingredients: allIngredients,
       dietary,
       photo,
-      campus: campus.id,
-      placeId: placeId ?? "",
-    }, { places });
+      location,
+    }, { world });
     if (fieldErrors) {
       const count = Object.keys(fieldErrors).length;
       showErrors(fieldErrors, `Please fix ${count} ${count === 1 ? "field" : "fields"} before saving.`);
@@ -224,7 +245,7 @@ export default function RecipeForm({ campus, places, placeId, onPlaceChange, onS
         Share a dish
       </h2>
       <p className="subtle form-intro">
-        Something from home, tagged to the place on campus where you make it.
+        Something from home, pinned to the place it comes from.
       </p>
 
       <div className="field">
@@ -280,39 +301,59 @@ export default function RecipeForm({ campus, places, placeId, onPlaceChange, onS
       />
 
       <div className="field">
-        <label htmlFor={FIELD_IDS.place}>Where on campus</label>
-        <p className="field-help" id={`${FIELD_IDS.place}-help`}>
-          The hall or building where you cook or share it. You can also tap a building on the map.
+        <label htmlFor={FIELD_IDS.location}>Where it's from</label>
+        <p className="field-help" id={`${FIELD_IDS.location}-help`}>
+          Search for a city, or tap the globe to drop a pin (drag it to fine-tune).
         </p>
-        <select
-          id={FIELD_IDS.place}
-          value={placeId ?? ""}
-          onChange={(event) => onPlaceChange(event.target.value || null)}
-          aria-invalid={errors.place ? "true" : undefined}
-          aria-describedby={[`${FIELD_IDS.place}-help`, errors.place ? `${FIELD_IDS.place}-error` : null]
+        <input
+          id={FIELD_IDS.location}
+          type="search"
+          list="city-options"
+          value={cityQuery}
+          onChange={(event) => chooseCity(event.target.value)}
+          placeholder="City, e.g. Lagos"
+          autoComplete="off"
+          aria-invalid={errors.location ? "true" : undefined}
+          aria-describedby={[`${FIELD_IDS.location}-help`, `${FIELD_IDS.location}-value`, errors.location ? `${FIELD_IDS.location}-error` : null]
             .filter(Boolean)
             .join(" ")}
-        >
-          <option value="">Choose a place</option>
-          {KIND_ORDER.map((kind) => {
-            const group = places.filter((place) => place.kind === kind);
-            return group.length ? (
-              <optgroup key={kind} label={PLACE_KIND_LABELS[kind]}>
-                {group.map((place) => (
-                  <option key={place.id} value={place.id}>
-                    {place.name}
-                  </option>
-                ))}
-              </optgroup>
-            ) : null;
-          })}
-        </select>
-        {errors.place && (
-          <p id={`${FIELD_IDS.place}-error`} className="field-error">
-            {errors.place}
+        />
+        <datalist id="city-options">
+          {[...cityOptions.current.keys()].map((option) => (
+            <option key={option} value={option} />
+          ))}
+        </datalist>
+        <p className="pinned-at" id={`${FIELD_IDS.location}-value`} aria-live="polite">
+          {location ? (
+            <>
+              <span className="draft-dot" aria-hidden="true" /> Pinned in {placeLabel(place) || "the open sea"}
+            </>
+          ) : (
+            "No pin yet"
+          )}
+        </p>
+        {errors.location && (
+          <p id={`${FIELD_IDS.location}-error`} className="field-error">
+            {errors.location}
           </p>
         )}
       </div>
+
+      {place && (
+        <TextField
+          field="placeName"
+          label="Place name"
+          optional
+          help={`Shown as “${place.city || place.country}, ${place.country}” unless you write it your way, like “Denton, Texas”.`}
+          value={values.placeName}
+          onChange={update("placeName")}
+          error={errors.placeName}
+          maxLength={80}
+          autoComplete="off"
+          placeholder={place.city || place.country}
+        />
+      )}
+
       <div className="filter-row">
         <TextField
           field="prepTimeMinutes"

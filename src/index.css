@@ -1,5 +1,5 @@
-/* axwrld: an Apple-like layer of glass over a living 3D campus.
-   System type (SF on Apple devices), one accent per campus, translucent surfaces
+/* axwrld: an Apple-like layer of glass over a living 3D globe.
+   System type (SF on Apple devices), one accent, translucent surfaces
    that let the map show through, and quick critically damped motion. */
 
 :root {
@@ -232,22 +232,6 @@ ol {
   line-height: 0.8;
 }
 
-.icon-btn {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--fill);
-}
-
-.chev-right {
-  transform: rotate(180deg);
-  color: var(--ink-3);
-  flex: none;
-}
-
 .search-field {
   position: relative;
   display: flex;
@@ -366,6 +350,11 @@ ol {
 .app {
   position: fixed;
   inset: 0;
+}
+
+/* Space behind the globe: a soft daylight sky, not a black void. */
+.app {
+  background: radial-gradient(120% 90% at 60% 40%, #f7fafc 0%, #e6edf3 55%, #d5dfe8 100%);
 }
 
 /* MapLibre's own stylesheet makes the container position: relative; keep it full-screen. */
@@ -495,8 +484,7 @@ ol {
   animation: materialize 600ms var(--ease) both;
 }
 
-.welcome-intro,
-.welcome-picker {
+.welcome-intro {
   display: grid;
   gap: 16px;
   animation: fade-up 360ms var(--ease) both;
@@ -517,76 +505,9 @@ ol {
   color: var(--ink-2);
 }
 
-.welcome-intro .btn {
-  margin-top: 6px;
-  justify-self: start;
-}
-
-.welcome-picker .back {
-  justify-self: start;
-}
-
 .welcome .picker-title {
   font-size: 30px;
   letter-spacing: -0.03em;
-}
-
-.campus-list {
-  list-style: none;
-  border-radius: var(--r-md);
-  background: rgba(255, 255, 255, 0.7);
-  overflow: hidden;
-}
-
-.campus-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 12px 14px;
-  border: 0;
-  background: none;
-  text-align: left;
-  transition: background-color 140ms ease;
-}
-
-.campus-row:hover {
-  background: rgba(0, 0, 0, 0.04);
-}
-
-.campus-row:active {
-  background: rgba(0, 0, 0, 0.07);
-}
-
-.campus-mark {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  color: #fff;
-  font: 800 13px/1 var(--font-display);
-  letter-spacing: 0.02em;
-  flex: none;
-}
-
-.campus-row-text {
-  display: grid;
-  flex: 1;
-}
-
-.campus-row-name {
-  font-weight: 600;
-}
-
-.campus-row-meta {
-  font-size: 13px;
-  color: var(--ink-3);
-}
-
-.fine-print {
-  font-size: 12px;
-  color: var(--ink-3);
 }
 
 /* ---------- Campus chrome ---------- */
@@ -620,20 +541,146 @@ ol {
   background: var(--fill);
 }
 
-.topbar-sep {
-  width: 1px;
-  height: 16px;
-  background: var(--fill-strong);
+.topbar-actions {
+  display: flex;
+  gap: 6px;
 }
 
-.campus-dot {
+.topbar-actions .btn svg {
+  margin-right: 2px;
+}
+
+.is-spinning .world-marker {
+  pointer-events: none;
+}
+
+.detail-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: -10px;
+}
+
+.detail-nav .back-link {
+  margin-bottom: 0;
+}
+
+.sheet-hint {
+  margin: 14px 20px 0;
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  background: var(--fill);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.surprise-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: var(--r-lg);
+  background: linear-gradient(135deg, #1d1d1f, #2c3a33);
+  color: #fff;
+  text-align: left;
+  transition: transform 140ms ease-out, opacity 160ms ease;
+}
+
+.surprise-card:active {
+  transform: scale(0.98);
+}
+
+.surprise-card:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.surprise-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.14);
+  flex: none;
+}
+
+.is-spinning .surprise-icon svg {
+  animation: dice-roll 700ms linear infinite;
+}
+
+@keyframes dice-roll {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.surprise-text {
+  display: grid;
+  gap: 1px;
+}
+
+.surprise-title {
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.surprise-meta {
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.pill-selects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pill-selects .select-pill {
+  margin-top: 0;
+}
+
+.pinned-at {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.draft-dot {
   width: 10px;
   height: 10px;
   border-radius: 50%;
+  background: #e5484d;
+  box-shadow: 0 0 0 3px rgba(229, 72, 77, 0.2);
 }
 
-.topbar-name {
-  font-weight: 600;
+.draft-pin {
+  width: 26px;
+  height: 34px;
+  cursor: grab;
+  background: no-repeat center / contain
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 34'%3E%3Cpath d='M13 33s11-11.3 11-19.5A11 11 0 0 0 2 13.5C2 21.7 13 33 13 33z' fill='%23e5484d' stroke='white' stroke-width='2'/%3E%3Ccircle cx='13' cy='13.5' r='4' fill='white'/%3E%3C/svg%3E");
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.25));
+}
+
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.welcome-actions .btn svg {
+  margin-right: 4px;
+}
+
+.welcome-count {
+  font-size: 14px;
 }
 
 .sheet {
@@ -1460,16 +1507,22 @@ input[type="file"]:focus-visible + * ,
     font-size: 38px;
   }
 
+  .welcome {
+    place-items: end center;
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+    background: linear-gradient(to bottom, transparent 40%, rgba(245, 245, 247, 0.5));
+  }
+
   .welcome-card {
     padding: 28px 22px 22px;
   }
 
-  .in-campus .world .maplibregl-ctrl-bottom-right {
+  .in-world .world .maplibregl-ctrl-bottom-right {
     bottom: calc(58dvh + 8px);
     transition: bottom 380ms var(--ease);
   }
 
-  .in-campus:has(.sheet.is-collapsed) .world .maplibregl-ctrl-bottom-right {
+  .in-world:has(.sheet.is-collapsed) .world .maplibregl-ctrl-bottom-right {
     bottom: 140px;
   }
 
@@ -1477,7 +1530,7 @@ input[type="file"]:focus-visible + * ,
     display: none;
   }
 
-  .in-campus .world .maplibregl-ctrl-group {
+  .in-world .world .maplibregl-ctrl-group {
     display: none;
   }
 }

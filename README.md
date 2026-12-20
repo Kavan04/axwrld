@@ -38,25 +38,27 @@ Together, these components offer an immersive, culturally enriched cooking exper
 
 1. **Backend** (repository root): Node.js, Express, Mongoose
 2. **Database**: MongoDB. `nutrients.json` and `recipe.json` are static data for the AI Chef.
-3. **Frontend** (`src/`): React, React-Leaflet, Leaflet and Leaflet.markercluster, built with Vite
+3. **Frontend** (`src/`): React and MapLibre GL (globe projection), built with Vite. Country outlines and cities from Natural Earth (public domain)
 4. **AI Chef** (phase 2): Python, Flask and Ollama (`main.py`)
 
-## Taste your campus (phase 1)
+## Taste the world (phase 1, v2)
 
-axwrld is a cultural food-sharing world built around university campuses. Students share the dishes they grew up with, tagged to the real place on campus where they cook or share them, so classmates can discover each other's cultures without travelling anywhere. "Josh from Crumley Hall" shares his shakshuka; it appears on Crumley Hall on the 3D campus map, and anyone browsing UNT can open the building, meet Josh's dish and read the story behind it.
+axwrld is a cultural food-sharing globe. People share the dishes they grew up with, pinned to the place the dish comes from, so anyone can discover a culture's home cooking and find out how to get the ingredients nearby. "Josh" shares his shakshuka from Tunis; it appears on Tunisia on the 3D globe, and anyone can spin over, open it and read the story behind it.
+
+> Version 1 (`v1` branch, tag `v1.0.0`) tagged dishes to buildings on a 3D UNT campus. This version keeps that interface and puts the dishes on the whole world.
 
 What you can do:
 
-- **Browse your campus.** The first screen floats over the campus as it slowly turns. **Browse your campus** opens the campus picker; the choice is remembered and kept in the address (`/?campus=unt`).
-- **Explore the 3D campus.** The surrounding city stays a flat map; campus buildings rise in 3D from OpenStreetMap footprints. Buildings where people have shared dishes glow in the campus colour and carry a floating marker with who shared there and how many dishes. Tap any building to open it.
-- **Open a building.** A building shows its dishes, the people cooking there, and **Share a dish from …** with the place already chosen. Shared links open it (`/?campus=unt&place=way/256787473`).
-- **Discover.** Search dishes, people, halls, cultures and ingredients (accents and case are ignored). Filter by **Easy to source**, **30 min or less**, dietary needs (vegetarian, vegan, gluten-free, dairy-free, nut-free, halal, kosher) and culture. The map shows the same matches. **Busy kitchens** lists the places with the most dishes. `/` jumps to search.
-- **Read a dish.** A photo (or a lettered card), who shared it and where they cook, time, servings, dietary tags, the story, ingredients grouped by where to get them (**Local**, **Grocery store**, **Specialty or online**, each with an optional "where to find it" note), and numbered steps. **More from …** goes to the building; **Copy link to this dish** copies `/?campus=unt&recipe=<id>`.
-- **Share a dish.** Add a photo (shrunk in the browser before upload), the dish, its culture, **where on campus** (pick from the list, grouped by residence halls, union, libraries and so on, or tap a building on the map), time, ingredients with where to get each, steps, dietary tags, the story, your name (remembered for next time) and an optional campus group. Escape or Cancel asks before throwing away a started dish. Everything works with the keyboard.
+- **Explore the globe.** The first screen floats over the turning Earth. **Explore the globe** opens it; countries with dishes are tinted, and each place carries a marker with who shared there and how many dishes. Tap any country to open it.
+- **Surprise me.** Picks a random country with dishes, then a random dish from it, and spins the globe eastward to find it: it pulls back, turns, and dives in before opening the dish with "You landed in Tunis, Tunisia. Tonight: Shakshuka." **Spin again** picks another (never the same one twice in a row). With filters on, it only lands on matching dishes, so "a random vegan dish under 30 minutes" is one tap. Grabbing the globe mid-spin skips to the end; under reduced motion it jumps straight there.
+- **Open a country or a place.** A country (`/?country=TUN`) or a place (`/?place=TUN:Tunis`) shows its dishes, the people sharing there, and **Share a dish from …** with the pin already placed.
+- **Discover.** Search dishes, people, cities, countries, cultures and ingredients (accents and case are ignored). Filter by **Easy to source**, **30 min or less**, dietary needs (vegetarian, vegan, gluten-free, dairy-free, nut-free, halal, kosher) and culture, and sort by **Newest**, **Quickest**, **Easiest to source** or **A to Z**. The globe shows the same matches. **Countries cooking** lists the countries with the most dishes. `/` jumps to search.
+- **Read a dish.** A photo (or a lettered card), who shared it and where it is from, time, servings, dietary tags, the story, ingredients grouped by where to get them (**Local**, **Grocery store**, **Specialty or online**, each with an optional "where to find it" note), and numbered steps. **More from …** opens its city or country; **Copy link to this dish** copies `/?recipe=<id>`.
+- **Share a dish.** Add a photo (shrunk in the browser before upload), the dish, its culture, **where it's from** (search 1,250 cities or tap the globe; the pin can be dragged, and an optional place name covers a town that is not listed), time, ingredients with where to get each, steps, dietary tags, the story, your name (remembered for next time) and an optional campus group. The culture fills in from the pin's country. Escape or Cancel asks before throwing away a started dish. Everything works with the keyboard.
 
-The interface follows Apple's design language: system type, translucent glass surfaces over the map (solid when the system asks for reduced transparency), a sheet that sits beside the map on a desktop and rises from the bottom on a phone, and quick, critically damped motion that becomes a plain change under reduced motion.
+The interface follows Apple's design language: system type, translucent glass surfaces over the globe (solid when the system asks for reduced transparency), a sheet that sits beside the globe on a desktop and rises from the bottom on a phone, and quick, critically damped motion that becomes a plain change under reduced motion.
 
-**Campuses.** `shared/campuses.js` lists them (UNT for now). Each has its buildings and boundary from OpenStreetMap in `public/campuses/<id>/`, fetched with the `unt-campus-3d` project's `scripts/fetch-osm.mjs`. Every named building is a place a dish can be tagged to (117 at UNT); a dish's position is the building's centre, worked out on the server, never sent by the browser. Building heights are mostly estimates, because OpenStreetMap rarely records them.
+**Places.** `public/world/` holds Natural Earth's 177 country outlines (1:110m) and its 1,251 populated places (1:50m), slimmed by `npm run fetch-world`. The server names every pin itself from these (`shared/geo.js`): a listed city within 25 km wins, otherwise the country under the pin (with its nearest city if that is within 50 km and in the same country), otherwise the nearest city within 400 km for small islands. A pin in open water is refused. The browser sends only the pin and an optional place name; the country always comes from the map.
 
 ### Quick start: one command
 
@@ -67,15 +69,15 @@ npm install
 npm run demo
 ```
 
-Open **http://localhost:3000**. The map needs an internet connection for its street tiles (OpenFreeMap, no key needed). `npm run demo` starts a local MongoDB (data kept in `.mongo-data/`, which is git-ignored), adds the starter recipes, and runs the API on port 5050 and the frontend on port 3000. The first run downloads MongoDB, which can take a minute. Stop it with Ctrl+C. `PORT` and `WEB_PORT` change the two ports, and `MONGO_DATA_DIR` the data folder.
+Open **http://localhost:3000**. The globe needs an internet connection for its base map (OpenFreeMap, no key needed). `npm run demo` starts a local MongoDB (data kept in `.mongo-data/`, which is git-ignored), adds the starter recipes, and runs the API on port 5050 and the frontend on port 3000. The first run downloads MongoDB, which can take a minute. Stop it with Ctrl+C. `PORT` and `WEB_PORT` change the two ports, and `MONGO_DATA_DIR` the data folder.
 
 To start over with only the starter recipes, stop the demo and delete `.mongo-data/`.
 
 ### Starter recipes
 
-`data/seedRecipes.js` holds 32 starter recipes so campus is not empty on day one: the 15 dishes in `recipe.json` (India, Nigeria, Nepal) plus 17 more from Mexico, Japan, Italy, Ethiopia, South Korea, Lebanon, Vietnam, Peru, the Philippines, Morocco, Brazil, China, Jamaica, Greece, Turkey, Poland and Venezuela. Each has a short cultural note, dietary tags that match its ingredients as written, and ingredient sourcing that assumes a typical US college town. They are spread across UNT's 15 residence halls and the University Union, and shown as "axwrld starter recipe", never as a student.
+`data/seedRecipes.js` holds 32 starter recipes so the globe is not empty on day one: the 15 dishes in `recipe.json` (India, Nigeria, Nepal) plus 17 more from Mexico, Japan, Italy, Ethiopia, South Korea, Lebanon, Vietnam, Peru, the Philippines, Morocco, Brazil, China, Jamaica, Greece, Turkey, Poland and Venezuela. Each has a short cultural note, dietary tags that match its ingredients as written, and ingredient sourcing that assumes a typical US college town. Each is pinned to a city in its own country, and shown as "axwrld starter recipe", never as a person.
 
-`npm run seed` adds any starter recipe that is not in the database yet (matched by name and country). Running it again adds nothing, and it never changes a recipe someone already saved. Starter recipes saved before campuses existed are moved onto their campus place; a student's own recipe is never touched.
+`npm run seed` adds any starter recipe that is not in the database yet (matched by name and country). Running it again adds nothing, and it never changes a recipe someone already saved. Starter recipes saved by an earlier version (with no place, or on a v1 campus building) are moved back to their place in the world; a person's own recipe is never touched.
 
 ### Running the pieces separately
 
@@ -98,7 +100,7 @@ Use this to run against your own MongoDB (a local install, Docker or MongoDB Atl
 
 ### API
 
-- `GET /recipes` lists recipes, newest first, at most 1000. `?campus=unt` lists one campus's. Photos are left out; `hasPhoto` says whether there is one.
+- `GET /recipes` lists recipes, newest first, at most 1000. Photos are left out; `hasPhoto` says whether there is one.
 - `GET /recipes/:id/photo` returns a recipe's photo as an image, or `404`.
 - `GET /recipes/:id` returns one recipe, or `404 { "error": "Recipe not found." }`. Shared links use it to open a recipe that is past the 1000 cap.
 - `POST /recipes` saves a recipe and returns `201` with it, or `400` with `{ "error": "Invalid fields: …", "fields": { "<field>": "<message>" } }`. Example body:
@@ -118,12 +120,12 @@ Use this to run against your own MongoDB (a local install, Docker or MongoDB Atl
     "dietary": ["dairy-free", "gluten-free"],
     "sharedBy": "Tolu",
     "community": "African Students Association",
-    "campus": "unt",
-    "placeId": "way/256787473",
+    "location": { "lat": 6.5244, "lng": 3.3792 },
+    "placeName": "Lagos Island",
     "photo": "data:image/jpeg;base64,…"
   }
   ```
-  Required: `name`, `country`, `prepTimeMinutes` (whole minutes, 1 to 10080), `ingredients` (1 to 50), `steps`, `sharedBy`, `campus`, and `placeId` (the OpenStreetMap id of a named building on that campus). Optional: `servings` (1 to 100), `story`, `dietary`, `community`, `photo` (a JPEG, PNG or WebP data URL of at most 450 KB). The response carries `place` (`id`, `name`, `code`, `kind`) and `location`, the building's centre.
+  Required: `name`, `country`, `prepTimeMinutes` (whole minutes, 1 to 10080), `ingredients` (1 to 50), `steps`, `sharedBy`, and `location` (`lat` and `lng` as numbers, on land or near a city). Optional: `servings` (1 to 100), `story`, `dietary`, `community`, `placeName` (up to 80 characters, shown instead of the city), `photo` (a JPEG, PNG or WebP data URL of at most 450 KB). The response carries `place`: `city` (the place name, or the nearest listed city, or empty), `country` and `code` (ISO 3166 alpha-3), worked out on the server.
 
   - `sourcing` is `local`, `grocery` or `specialty`, and defaults to `grocery`. An ingredient may also be a plain string, which is saved as a grocery-store item. Names and notes are trimmed, and duplicate names are dropped case-insensitively (the first one wins).
   - `dietary` takes `vegetarian`, `vegan`, `gluten-free`, `dairy-free`, `nut-free`, `halal` and `kosher`. A vegan recipe is also saved as vegetarian and dairy-free, so the Vegetarian filter finds it.
@@ -136,6 +138,7 @@ Use this to run against your own MongoDB (a local install, Docker or MongoDB Atl
 ```bash
 npm test        # API tests (against an in-memory MongoDB), shared-logic tests, and frontend tests
 npm run build   # production build of the frontend into build/
+npm run fetch-world   # re-download and slim the Natural Earth data in public/world/
 ```
 
 ## AI Chef (phase 2)

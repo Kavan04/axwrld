@@ -1,97 +1,49 @@
-import { useEffect, useRef, useState } from "react";
-import { CAMPUSES } from "../../shared/campuses.js";
+import { useEffect, useRef } from "react";
 
-/**
- * The first screen, over the slowly circling campus: what axwrld is, then
- * "Browse your campus", which turns the card into a campus picker.
- */
-export default function Welcome({ onChoose, dishCounts }) {
-  const [picking, setPicking] = useState(false);
-  const [query, setQuery] = useState("");
-  const searchRef = useRef(null);
+/** The first screen, over the slowly turning globe. */
+export default function Welcome({ onExplore, onSurprise, dishCount, countryCount }) {
   const startRef = useRef(null);
-
   useEffect(() => {
-    (picking ? searchRef : startRef).current?.focus();
-  }, [picking]);
-
-  const q = query.trim().toLocaleLowerCase();
-  const matches = CAMPUSES.filter((campus) =>
-    !q || [campus.name, campus.short, campus.city].some((text) => text.toLocaleLowerCase().includes(q)),
-  );
+    startRef.current?.focus();
+  }, []);
 
   return (
     <div className="welcome">
       <section className="welcome-card glass" aria-labelledby="welcome-title">
-        {!picking ? (
-          <div className="welcome-intro" key="intro">
-            <p className="wordmark">axwrld</p>
-            <h1 id="welcome-title">
-              Taste your campus.
-            </h1>
-            <p className="welcome-lede">
-              Students share the dishes they grew up with, tagged to the halls where they cook them. Explore the
-              buildings around you and meet the cultures inside.
+        <div className="welcome-intro">
+          <p className="wordmark">axwrld</p>
+          <h1 id="welcome-title">Taste the world.</h1>
+          <p className="welcome-lede">
+            People pin the dishes they grew up with to the places they come from. Spin the globe, land somewhere
+            new, and cook something you have never tried.
+          </p>
+          {dishCount > 0 && (
+            <p className="subtle welcome-count">
+              {dishCount} {dishCount === 1 ? "dish" : "dishes"} from {countryCount}{" "}
+              {countryCount === 1 ? "country" : "countries"} so far
             </p>
-            <button ref={startRef} type="button" className="btn btn-primary btn-large" onClick={() => setPicking(true)}>
-              Browse your campus
+          )}
+          <div className="welcome-actions">
+            <button ref={startRef} type="button" className="btn btn-primary btn-large" onClick={onExplore}>
+              Explore the globe
+            </button>
+            <button type="button" className="btn btn-quiet btn-large" onClick={onSurprise} disabled={!dishCount}>
+              <DiceIcon /> Surprise me
             </button>
           </div>
-        ) : (
-          <div className="welcome-picker" key="picker">
-            <button type="button" className="icon-btn back" onClick={() => setPicking(false)} aria-label="Back">
-              <Chevron />
-            </button>
-            <h1 id="welcome-title" className="picker-title">
-              Choose your campus
-            </h1>
-            <label className="search-field">
-              <span className="visually-hidden">Find your campus</span>
-              <SearchIcon />
-              <input
-                ref={searchRef}
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="University or city"
-                autoComplete="off"
-              />
-            </label>
-            {matches.length > 0 ? (
-              <ul className="campus-list" aria-label="Campuses">
-                {matches.map((campus) => (
-                  <li key={campus.id}>
-                    <button type="button" className="campus-row" onClick={() => onChoose(campus)}>
-                      <span className="campus-mark" style={{ background: campus.accent }} aria-hidden="true">
-                        {campus.short}
-                      </span>
-                      <span className="campus-row-text">
-                        <span className="campus-row-name">{campus.name}</span>
-                        <span className="campus-row-meta">
-                          {campus.city}
-                          {dishCounts?.[campus.id] ? ` · ${dishCounts[campus.id]} dishes shared` : ""}
-                        </span>
-                      </span>
-                      <Chevron right />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="empty-note">No campus matches “{query.trim()}”.</p>
-            )}
-            <p className="fine-print">More campuses are on the way. Each one is mapped from OpenStreetMap.</p>
-          </div>
-        )}
+        </div>
       </section>
     </div>
   );
 }
 
-export function Chevron({ right = false }) {
+export function DiceIcon() {
   return (
-    <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" className={right ? "chev chev-right" : "chev"}>
-      <path d="M12.5 4 6.5 10l6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+      <rect x="2.5" y="2.5" width="15" height="15" rx="4" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <circle cx="7" cy="7" r="1.4" fill="currentColor" />
+      <circle cx="13" cy="13" r="1.4" fill="currentColor" />
+      <circle cx="10" cy="10" r="1.4" fill="currentColor" />
     </svg>
   );
 }

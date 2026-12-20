@@ -4,15 +4,12 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { seedRecipes } from "../data/seedRecipes.js";
-import { campusPlaces } from "../lib/campusPlaces.js";
 import { seedMissing } from "../lib/seed.js";
 import { Recipe } from "../models/recipeModel.js";
 import { createApp } from "../server.js";
 
 let mongo;
-const CRUMLEY = "way/256787473";
-const BRUCE = "way/256787474";
-const crumley = campusPlaces("unt").find((place) => place.id === CRUMLEY);
+const LAGOS = { lat: 6.5244, lng: 3.3792 };
 // A 1×1 transparent PNG.
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 const app = createApp({ corsOrigins: ["http://localhost:3000"] });
@@ -32,20 +29,15 @@ const validRecipe = () => ({
   dietary: ["gluten-free", "dairy-free"],
   sharedBy: "Tolu",
   community: "African Students Association",
-  campus: "unt",
-  placeId: CRUMLEY,
+  location: LAGOS,
 });
 
-// What the API answers with for validRecipe(): the place comes from the campus map.
-const publicFields = () => {
-  const { placeId, ...rest } = validRecipe();
-  return {
-    ...rest,
-    place: { id: CRUMLEY, name: "Crumley Hall", code: "CRUM", kind: "residence" },
-    location: crumley.location,
-    hasPhoto: false,
-  };
-};
+// What the API answers with for validRecipe(): the place is named from the world map.
+const publicFields = () => ({
+  ...validRecipe(),
+  place: { city: "Lagos", country: "Nigeria", code: "NGA" },
+  hasPhoto: false,
+});
 
 beforeAll(async () => {
   mongo = await MongoMemoryServer.create();
@@ -75,18 +67,51 @@ describe("POST /recipes", () => {
 
     const stored = await Recipe.findById(res.body.id).lean();
     expect(stored.ingredients).toEqual(validRecipe().ingredients);
-    expect(stored.location).toEqual(crumley.location);
-    expect(stored.campus).toBe("unt");
+    expect(stored.location).toEqual(LAGOS);
+    expect(stored.place).toEqual({ city: "Lagos", country: "Nigeria", code: "NGA" });
   });
 
-  it("places the recipe at the building's centre, ignoring any location the client sends", async () => {
+  it.each([
+    ["near a listed city", { lat: 27.71, lng: 85.32 }, { city: "Kathmandu", country: "Nepal", code: "NPL" }],
+    ["away from any listed city", { lat: 38.5, lng: -98.8 }, { city: "", country: "United States", code: "USA" }],
+    ["in a country too small for the world outlines", { lat: 1.29, lng: 103.85 }, { city: "Singapore", country: "Singapore", code: "SGP" }],
+  ])("names the place from the map when pinned %s", async (_label, location, place) => {
+    const res = await request(app).post("/recipes").send({ ...validRecipe(), location });
+    expect(res.status).toBe(201);
+    expect(res.body.place).toEqual(place);
+  });
+
+  it("uses the sharer's own place name, but always the map's country", async () => {
     const res = await request(app)
       .post("/recipes")
-      .send({ ...validRecipe(), location: { lat: 1, lng: 2 } });
+      .send({ ...validRecipe(), location: { lat: 33.21, lng: -97.15 }, placeName: "  Denton, Texas ", place: { country: "Fake" } });
     expect(res.status).toBe(201);
-    expect(res.body.location).toEqual(crumley.location);
-    expect(crumley.location.lat).toBeGreaterThan(33.2);
-    expect(crumley.location.lat).toBeLessThan(33.22);
+    expect(res.body.place).toEqual({ city: "Denton, Texas", country: "United States", code: "USA" });
+    expect(res.body.placeName).toBeUndefined();
+  });
+
+  it("rejects a pin out at sea", async () => {
+    const res = await request(app).post("/recipes").send({ ...validRecipe(), location: { lat: -30, lng: -140 } });
+    expect(res.status).toBe(400);
+    expect(res.body.fields).toEqual({ location: expect.stringMatching(/out at sea/) });
+  });
+
+  it.each([
+    ["missing", undefined, /search for a city or tap the globe/],
+    ["latitude out of range", { lat: 91, lng: 0 }, /latitude between/],
+    ["longitude out of range", { lat: 0, lng: 181 }, /longitude between/],
+    ["a string latitude", { lat: "6.5", lng: 3.3792 }, /latitude between/],
+    ["not an object", "Lagos", /search for a city/],
+  ])("rejects a location that is %s", async (_label, location, message) => {
+    const res = await request(app).post("/recipes").send({ ...validRecipe(), location });
+    expect(res.status).toBe(400);
+    expect(res.body.fields).toEqual({ location: expect.stringMatching(message) });
+  });
+
+  it("rejects a place name that is too long", async () => {
+    const res = await request(app).post("/recipes").send({ ...validRecipe(), placeName: "x".repeat(81) });
+    expect(res.status).toBe(400);
+    expect(res.body.fields).toEqual({ placeName: expect.stringMatching(/80 characters/) });
   });
 
   it("fills optional fields with empty defaults", async () => {
@@ -95,25 +120,6 @@ describe("POST /recipes", () => {
 
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ servings: null, story: "", dietary: [], community: "", hasPhoto: false });
-  });
-
-  it.each([
-    ["missing", undefined, /choose a campus/i],
-    ["unknown", "hogwarts", /choose a campus/i],
-  ])("rejects a %s campus", async (_label, campus) => {
-    const res = await request(app).post("/recipes").send({ ...validRecipe(), campus });
-    expect(res.status).toBe(400);
-    expect(res.body.fields).toEqual({ campus: expect.stringMatching(/choose a campus/i) });
-  });
-
-  it.each([
-    ["missing", undefined, /where on campus/i],
-    ["not on this campus", "way/1", /isn't on this campus/i],
-    ["not text", 42, /where on campus/i],
-  ])("rejects a place that is %s", async (_label, placeId, message) => {
-    const res = await request(app).post("/recipes").send({ ...validRecipe(), placeId });
-    expect(res.status).toBe(400);
-    expect(res.body.fields).toEqual({ place: expect.stringMatching(message) });
   });
 
   it("requires the sharer's name", async () => {
@@ -201,7 +207,7 @@ describe("POST /recipes", () => {
 
     expect(res.status).toBe(400);
     expect(Object.keys(res.body.fields).sort()).toEqual(
-      ["campus", "country", "ingredients", "name", "place", "prepTimeMinutes", "sharedBy", "steps"].sort(),
+      ["country", "ingredients", "location", "name", "prepTimeMinutes", "sharedBy", "steps"].sort(),
     );
     expect(res.body.error).toMatch(/invalid fields: .*name/i);
     expect(await Recipe.countDocuments()).toBe(0);
@@ -284,7 +290,7 @@ describe("GET /recipes", () => {
     await request(app).post("/recipes").send(validRecipe()).expect(201);
     await request(app)
       .post("/recipes")
-      .send({ ...validRecipe(), name: "Pho", country: "Vietnam", placeId: BRUCE })
+      .send({ ...validRecipe(), name: "Pho", country: "Vietnam", location: { lat: 21.03, lng: 105.85 } })
       .expect(201);
 
     const res = await request(app).get("/recipes");
@@ -295,8 +301,8 @@ describe("GET /recipes", () => {
       id: expect.any(String),
       country: "Vietnam",
       ingredients: validRecipe().ingredients,
-      campus: "unt",
-      place: { id: BRUCE, name: "Bruce Hall" },
+      location: { lat: 21.03, lng: 105.85 },
+      place: { city: "Hanoi", country: "Vietnam", code: "VNM" },
     });
     expect(res.body[0]._id).toBeUndefined();
     expect(res.body[0].__v).toBeUndefined();
@@ -328,19 +334,21 @@ describe("GET /recipes", () => {
       dietary: [],
       sharedBy: "",
       community: "",
-      campus: null,
       place: null,
       hasPhoto: false,
     });
   });
 
-  it("lists only one campus's recipes when asked", async () => {
-    await request(app).post("/recipes").send(validRecipe()).expect(201);
-    await Recipe.collection.insertOne({ ...publicFields(), campus: "elsewhere", name: "Other", createdAt: new Date() });
-
-    expect((await request(app).get("/recipes?campus=unt")).body.map((recipe) => recipe.name)).toEqual(["Jollof rice"]);
-    expect((await request(app).get("/recipes?campus=nowhere")).body).toEqual([]);
-    expect(await request(app).get("/recipes").then((res) => res.body.length)).toBe(2);
+  it("hides the campus fields of recipes saved by the campus version", async () => {
+    await Recipe.collection.insertOne({
+      ...publicFields(),
+      campus: "unt",
+      place: { id: "way/1", name: "Crumley Hall", code: "CRUM", kind: "residence" },
+      createdAt: new Date(),
+    });
+    const [recipe] = (await request(app).get("/recipes")).body;
+    expect(recipe.campus).toBeUndefined();
+    expect(recipe.place).toBeNull();
   });
 
   it("returns an empty list when nothing is saved", async () => {
@@ -389,15 +397,16 @@ describe("starter recipes", () => {
 
     const res = await request(app).get("/recipes");
     expect(res.body).toHaveLength(seedRecipes.length);
-    const places = new Set();
+    const countries = new Set();
     for (const recipe of res.body) {
       expect(recipe.ingredients.length).toBeGreaterThan(0);
       expect(recipe.story).not.toBe("");
-      expect(recipe.campus).toBe("unt");
-      expect(recipe.place.kind).toMatch(/residence|union/);
-      places.add(recipe.place.id);
+      expect(recipe.place.country).toBeTruthy();
+      countries.add(recipe.place.country);
     }
-    expect(places.size).toBe(16);
+    // The place the map names is the country the dish is from, for every starter recipe.
+    for (const recipe of res.body) expect(recipe.place.country).toBe(recipe.country);
+    expect(countries.size).toBe(20);
   });
 
   it("do not overwrite a recipe someone already saved under the same name and country", async () => {
@@ -413,27 +422,30 @@ describe("starter recipes", () => {
   });
 
   it("refuse to load an invalid starter recipe", async () => {
-    await expect(seedMissing([{ ...seedRecipes[0], placeId: "way/1" }])).rejects.toThrow(/invalid/);
+    await expect(seedMissing([{ ...seedRecipes[0], location: { lat: 200, lng: 0 } }])).rejects.toThrow(/invalid/);
   });
 
-  it("move starter recipes saved before campuses existed onto their campus place", async () => {
-    const { campus, placeId, ...old } = seedRecipes[0];
-    await Recipe.collection.insertOne({ ...old, location: { lat: 10, lng: 10 }, createdAt: new Date() });
+  it.each([
+    ["the first version, with no place", {}],
+    ["the campus version, on a campus building", { campus: "unt", place: { id: "way/1", name: "Crumley Hall", code: "CRUM", kind: "residence" }, location: { lat: 33.21, lng: -97.15 } }],
+  ])("give starter recipes saved by %s their world place back", async (_label, extra) => {
+    const raw = seedRecipes[0];
+    await Recipe.collection.insertOne({ ...raw, location: { lat: 10, lng: 10 }, ...extra, createdAt: new Date() });
 
-    expect(await seedMissing([seedRecipes[0]])).toBe(0);
-    const stored = await Recipe.findOne({ name: old.name }).lean();
-    expect(stored.campus).toBe("unt");
-    expect(stored.place.id).toBe(placeId);
-    expect(stored.location).toEqual(campusPlaces("unt").find((place) => place.id === placeId).location);
-  });
-
-  it("leave a student's own recipe alone even if it has no campus", async () => {
-    const { campus, placeId, ...old } = seedRecipes[0];
-    await Recipe.collection.insertOne({ ...old, sharedBy: "Ana", location: { lat: 10, lng: 10 }, createdAt: new Date() });
-
-    expect(await seedMissing([seedRecipes[0]])).toBe(0);
-    const stored = await Recipe.findOne({ name: old.name }).lean();
+    expect(await seedMissing([raw])).toBe(0);
+    const stored = await Recipe.findOne({ name: raw.name }).lean();
     expect(stored.campus).toBeUndefined();
+    expect(stored.location).toEqual(raw.location);
+    expect(stored.place).toEqual({ city: "Hyderabad", country: "India", code: "IND" });
+  });
+
+  it("leave a student's own recipe alone", async () => {
+    const raw = seedRecipes[0];
+    await Recipe.collection.insertOne({ ...raw, sharedBy: "Ana", location: { lat: 10, lng: 10 }, createdAt: new Date() });
+
+    expect(await seedMissing([raw])).toBe(0);
+    const stored = await Recipe.findOne({ name: raw.name }).lean();
+    expect(stored.place).toBeUndefined();
     expect(stored.location).toEqual({ lat: 10, lng: 10 });
   });
 });

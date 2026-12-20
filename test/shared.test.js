@@ -4,7 +4,19 @@ import { seedRecipes } from "../data/seedRecipes.js";
 import { normalizeIngredients, sourcingSummary, toIngredient } from "../shared/ingredients.js";
 import { STARTER_SET, normalizeDietary } from "../shared/recipeOptions.js";
 import { validateRecipe } from "../shared/validateRecipe.js";
-import { EMPTY_FILTERS, communityStats, filterRecipes, hasActiveFilters, matchesQuery } from "../src/filters.js";
+import { countryAt, distanceKm, nearestCity, placeFor, placeKey, placeLabel } from "../shared/geo.js";
+import { loadWorld } from "../lib/world.js";
+import {
+  EMPTY_FILTERS,
+  communityStats,
+  countryActivity,
+  filterRecipes,
+  hasActiveFilters,
+  matchesQuery,
+  pickSurprise,
+  placeActivity,
+  sortRecipes,
+} from "../src/filters.js";
 import { formatPrepTime, splitSteps } from "../src/format.js";
 import { sourcingSentence } from "../src/components/SourcingMeter.jsx";
 
@@ -149,6 +161,7 @@ describe("filters", () => {
       communities: ["ASA"],
       contributors: 1,
       places: 0,
+      regions: 0,
     });
   });
 });
@@ -165,5 +178,98 @@ describe("formatting", () => {
 
   it("splits steps on lines, dropping blanks", () => {
     expect(splitSteps("One.\r\n\n  Two.  \nThree.")).toEqual(["One.", "Two.", "Three."]);
+  });
+});
+
+describe("geography", () => {
+  const world = loadWorld();
+
+  it("measures great-circle distance", () => {
+    expect(distanceKm({ lat: 51.5, lng: -0.13 }, { lat: 48.86, lng: 2.35 })).toBeGreaterThan(330);
+    expect(distanceKm({ lat: 51.5, lng: -0.13 }, { lat: 48.86, lng: 2.35 })).toBeLessThan(350);
+  });
+
+  it.each([
+    [{ lat: 6.52, lng: 3.38 }, "Lagos, Nigeria"],
+    [{ lat: 35.68, lng: 139.69 }, "Tokyo, Japan"],
+    [{ lat: 38.5, lng: -98.8 }, "United States"],
+    [{ lat: 1.29, lng: 103.85 }, "Singapore, Singapore"],
+    [{ lat: 64.5, lng: -150 }, "United States"],
+  ])("names %j as %s", (location, label) => {
+    expect(placeLabel(placeFor(world, location))).toBe(label);
+  });
+
+  it("finds no place out at sea", () => {
+    expect(placeFor(world, { lat: -30, lng: -140 })).toBeNull();
+  });
+
+  it("finds the country under a point, including holes and multipolygons", () => {
+    expect(countryAt(world.countries, { lat: 46.8, lng: 8.2 }).properties.name).toBe("Switzerland");
+    expect(countryAt(world.countries, { lat: -29.5, lng: 28.2 }).properties.name).toBe("Lesotho");
+    expect(countryAt(world.countries, { lat: -29, lng: 25 }).properties.name).toBe("South Africa");
+    expect(countryAt(world.countries, { lat: 21.3, lng: -157.8 }).properties.name).toBe("United States");
+    expect(countryAt(world.countries, { lat: -30, lng: -140 })).toBeNull();
+  });
+
+  it("finds the nearest city within a radius", () => {
+    expect(nearestCity(world.cities, { lat: 48.9, lng: 2.4 }).name).toBe("Paris");
+    expect(nearestCity(world.cities, { lat: -30, lng: -140 }, 100)).toBeNull();
+  });
+
+  it("groups places by country and city", () => {
+    expect(placeKey({ city: "Lagos", country: "Nigeria", code: "NGA" })).toBe("NGA:Lagos");
+    expect(placeKey({ city: "", country: "Nepal", code: "NPL" })).toBe("NPL:");
+    expect(placeLabel(null)).toBe("");
+  });
+
+  it("validates every starter recipe's location against the map, in its own country", () => {
+    for (const raw of seedRecipes) {
+      const { value, errors } = validateRecipe(raw, { world });
+      expect(errors).toBeUndefined();
+      expect(value.place.country).toBe(raw.country);
+    }
+  });
+});
+
+describe("sorting and surprises", () => {
+  const at = (code, city = "") => ({ city, country: code, code });
+  const list = [
+    { id: "a", name: "Bun cha", prepTimeMinutes: 40, ingredients: [{ name: "x", sourcing: "specialty" }], place: at("VNM", "Hanoi") },
+    { id: "b", name: "Arepa", prepTimeMinutes: 30, ingredients: [{ name: "x", sourcing: "grocery" }], place: at("VEN") },
+    { id: "c", name: "Chapati", prepTimeMinutes: 30, ingredients: [{ name: "x", sourcing: "local" }, { name: "y", sourcing: "specialty" }], place: at("KEN") },
+    { id: "d", name: "Dosa", prepTimeMinutes: 90, ingredients: [{ name: "x", sourcing: "local" }], place: at("IND") },
+    { id: "e", name: "Idli", prepTimeMinutes: 20, ingredients: [{ name: "x", sourcing: "grocery" }], place: at("IND") },
+    { id: "f", name: "No place", prepTimeMinutes: 5, ingredients: [{ name: "x", sourcing: "grocery" }], place: null },
+  ];
+  const ids = (recipes) => recipes.map((recipe) => recipe.id).join("");
+
+  it("sorts by newest (server order), quickest, easiest to source and name", () => {
+    expect(ids(sortRecipes(list, "newest"))).toBe("abcdef");
+    expect(ids(sortRecipes(list, "quickest"))).toBe("febcad");
+    expect(ids(sortRecipes(list, "easiest"))).toBe("febdca");
+    expect(ids(sortRecipes(list, "name"))).toBe("bacdef");
+    expect(ids(list)).toBe("abcdef");
+  });
+
+  it("picks a random country first, then a random dish in it", () => {
+    // Four countries with places; IND has two dishes but no more chance than the others.
+    expect(pickSurprise(list, { random: () => 0 }).id).toBe("a");
+    expect(pickSurprise(list, { random: () => 0.99 }).id).toBe("e");
+    const seq = [0.8, 0];
+    expect(pickSurprise(list, { random: () => seq.shift() }).id).toBe("d");
+  });
+
+  it("avoids landing on the same dish twice in a row, unless it is the only one", () => {
+    expect(pickSurprise(list, { random: () => 0, avoidId: "a" }).id).toBe("b");
+    expect(pickSurprise([list[0]], { random: () => 0, avoidId: "a" }).id).toBe("a");
+    expect(pickSurprise([list[5]])).toBeNull();
+    expect(pickSurprise([])).toBeNull();
+  });
+
+  it("counts dishes per country and per place", () => {
+    expect(countryActivity(list).map((c) => `${c.code}${c.count}`)).toEqual(["IND2", "KEN1", "VEN1", "VNM1"]);
+    const activity = placeActivity(list);
+    expect([...activity.keys()]).toEqual(["VNM:Hanoi", "VEN:", "KEN:", "IND:"]);
+    expect(activity.get("IND:").count).toBe(2);
   });
 });

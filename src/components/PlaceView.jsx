@@ -1,10 +1,9 @@
-import { PLACE_KIND_LABELS } from "../../shared/campuses.js";
 import { plural } from "../format.js";
 import Avatar, { displayName, isStarter } from "./Avatar.jsx";
 import { RecipeRow } from "./DiscoverView.jsx";
 
-/** A campus building: who has shared dishes here, and an invitation to add one. */
-export default function PlaceView({ place, recipes, onOpenRecipe, onShareHere, onBack }) {
+/** A city or a country: who has shared dishes there, and an invitation to add one. */
+export default function PlaceView({ title, eyebrow, recipes, onOpenRecipe, onShareHere, onBack, showPlace = false }) {
   const people = [...new Set(recipes.map((recipe) => recipe.sharedBy))].filter((name) => !isStarter(name));
   const cultures = [...new Set(recipes.map((recipe) => recipe.country))];
 
@@ -14,16 +13,13 @@ export default function PlaceView({ place, recipes, onOpenRecipe, onShareHere, o
         <span aria-hidden="true">‹</span> Discover
       </button>
       <header className="view-header">
-        <p className="eyebrow">
-          {PLACE_KIND_LABELS[place.kind]}
-          {place.code ? ` · ${place.code}` : ""}
-        </p>
+        <p className="eyebrow">{eyebrow}</p>
         <h2 id="place-title" className="large-title" tabIndex={-1}>
-          {place.name}
+          {title}
         </h2>
         <p className="subtle">
           {recipes.length === 0
-            ? "No dishes shared here yet."
+            ? "No dishes pinned here yet."
             : `${plural(recipes.length, "dish", "dishes")}${cultures.length ? ` from ${cultures.slice(0, 3).join(", ")}${cultures.length > 3 ? ` and ${cultures.length - 3} more` : ""}` : ""}`}
         </p>
       </header>
@@ -38,19 +34,19 @@ export default function PlaceView({ place, recipes, onOpenRecipe, onShareHere, o
           <span className="subtle">
             {people.length > 2 ? people.slice(0, 2).map(displayName).join(", ") : people.map(displayName).join(" and ")}
             {people.length > 2 ? ` and ${plural(people.length - 2, "other")}` : ""}
-            {people.length === 1 ? " cooks here" : " cook here"}
+            {people.length === 1 ? " shares here" : " share here"}
           </span>
         </div>
       )}
 
       <button type="button" className="btn btn-primary" onClick={onShareHere}>
-        Share a dish from {place.name}
+        Share a dish from {title}
       </button>
 
       {recipes.length > 0 && (
-        <ul className="recipe-list" aria-label={`Dishes at ${place.name}`}>
+        <ul className="recipe-list" aria-label={`Dishes from ${title}`}>
           {recipes.map((recipe) => (
-            <RecipeRow key={recipe.id} recipe={recipe} onOpen={onOpenRecipe} showPlace={false} />
+            <RecipeRow key={recipe.id} recipe={recipe} onOpen={onOpenRecipe} showPlace={showPlace} />
           ))}
         </ul>
       )}

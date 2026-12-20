@@ -19,8 +19,9 @@ import {
   STEPS_MAX,
   STORY_MAX,
   PHOTO_MAX_BYTES,
+  PLACE_NAME_MAX,
 } from "./limits.js";
-import { findCampus } from "./campuses.js";
+import { placeFor } from "./geo.js";
 import { DIETARY_VALUES, normalizeDietary } from "./recipeOptions.js";
 
 const isPlainObject = (value) =>
@@ -53,6 +54,10 @@ function wholeNumber(raw) {
   if (typeof raw === "number") return raw;
   if (typeof raw === "string" && raw.trim() !== "") return Number(raw);
   return NaN;
+}
+
+function coordinate(value, min, max) {
+  return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max ? value : null;
 }
 
 const PHOTO_PATTERN = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
@@ -93,11 +98,10 @@ function validateIngredients(raw, errors) {
 
 /**
  * Validate a recipe as sent to POST /recipes.
- * `places` is the list of taggable places on the recipe's campus (from placesFromBuildings);
- * when given, placeId must be one of them.
+ * `world` ({ countries, cities }) names the place the location is in; without it, `place` is null.
  * Returns { value } with the cleaned recipe, or { errors } mapping each invalid field to a message.
  */
-export function validateRecipe(body, { places } = {}) {
+export function validateRecipe(body, { world } = {}) {
   if (!isPlainObject(body)) {
     return { errors: { body: "Send the recipe as a JSON object." } };
   }
@@ -134,19 +138,28 @@ export function validateRecipe(body, { places } = {}) {
     }
   }
 
-  const campus = typeof body.campus === "string" ? body.campus : "";
-  if (!findCampus(campus)) errors.campus = "Choose a campus.";
-
-  // The place is a named building on that campus; its name and position come from the campus data.
+  // Where the dish is tagged: a point on the globe, named from the world map.
+  // The person may write the place name themselves ("Denton, Texas"); the country always
+  // comes from the map.
+  let location = null;
   let place = null;
-  const placeId = typeof body.placeId === "string" ? body.placeId : "";
-  if (!placeId) {
-    errors.place = "Choose where on campus you're sharing this.";
-  } else if (places) {
-    const found = places.find((item) => item.id === placeId);
-    if (found) place = found;
-    else if (!errors.campus) errors.place = "That place isn't on this campus.";
+  if (!isPlainObject(body.location)) {
+    errors.location = "Pick where this dish is from: search for a city or tap the globe.";
+  } else {
+    const lat = coordinate(body.location.lat, -90, 90);
+    const lng = coordinate(body.location.lng, -180, 180);
+    if (lat === null || lng === null) {
+      errors.location = "Location needs a latitude between -90 and 90 and a longitude between -180 and 180.";
+    } else {
+      location = { lat, lng };
+      if (world) {
+        place = placeFor(world, location);
+        if (!place) errors.location = "That spot is out at sea. Pick a place on land or near a city.";
+      }
+    }
   }
+  const placeName = optionalText(body, "placeName", "Place name", PLACE_NAME_MAX, errors);
+  if (place && placeName) place = { ...place, city: placeName };
 
   let photo = "";
   if (body.photo !== undefined && body.photo !== null && body.photo !== "") {
@@ -172,10 +185,9 @@ export function validateRecipe(body, { places } = {}) {
       dietary,
       sharedBy,
       community,
-      campus,
-      placeId,
-      place: place && { id: place.id, name: place.name, code: place.code, kind: place.kind },
-      location: place?.location ?? null,
+      location,
+      placeName,
+      place,
       photo,
     },
   };

@@ -35,6 +35,7 @@
     "db:dev": "node scripts/dev-db.js",
     "test": "vitest run",
     "seed": "node scripts/seed.js",
-    "demo": "node scripts/demo.js"
+    "demo": "node scripts/demo.js",
+    "fetch-world": "node scripts/fetch-world.mjs"
   }
 }

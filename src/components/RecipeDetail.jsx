@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { SOURCING, dietaryLabel } from "../../shared/recipeOptions.js";
 import { formatPrepTime, splitSteps } from "../format.js";
 import { API_URL } from "../api.js";
-import { PLACE_KIND_LABELS } from "../../shared/campuses.js";
+import { placeLabel } from "../../shared/geo.js";
 import Avatar, { displayName } from "./Avatar.jsx";
 import SourcingMeter from "./SourcingMeter.jsx";
 
@@ -15,7 +15,7 @@ async function copyText(text) {
 }
 
 /** The full recipe: story, ingredients grouped by where to get them, and steps. */
-export default function RecipeDetail({ recipe, onBack, backLabel = "Discover", onOpenPlace, shareUrl }) {
+export default function RecipeDetail({ recipe, onBack, backLabel = "Discover", onOpenPlace, onSpinAgain, shareUrl }) {
   const headingRef = useRef(null);
   const [copyStatus, setCopyStatus] = useState("");
 
@@ -36,9 +36,16 @@ export default function RecipeDetail({ recipe, onBack, backLabel = "Discover", o
 
   return (
     <article className="recipe-detail" aria-labelledby="recipe-detail-heading">
-      <button type="button" className="text-btn back-link" onClick={onBack}>
-        <span aria-hidden="true">‹</span> {backLabel}
-      </button>
+      <div className="detail-nav">
+        <button type="button" className="text-btn back-link" onClick={onBack}>
+          <span aria-hidden="true">‹</span> {backLabel}
+        </button>
+        {onSpinAgain && (
+          <button type="button" className="btn btn-quiet btn-small" onClick={onSpinAgain}>
+            Spin again
+          </button>
+        )}
+      </div>
 
       <div className={`dish-hero${recipe.hasPhoto ? "" : " dish-hero-empty"}`}>
         {recipe.hasPhoto ? (
@@ -54,7 +61,7 @@ export default function RecipeDetail({ recipe, onBack, backLabel = "Discover", o
           <span className="person-chip-text">
             <span className="person-chip-name">{displayName(recipe.sharedBy)}</span>
             <span className="person-chip-meta">
-              {recipe.place ? `cooks at ${recipe.place.name}` : "on campus"}
+              {recipe.place ? `from ${placeLabel(recipe.place)}` : "somewhere on the globe"}
             </span>
           </span>
         </div>
@@ -124,9 +131,9 @@ export default function RecipeDetail({ recipe, onBack, backLabel = "Discover", o
 
       <footer className="recipe-detail-footer">
         {recipe.place && (
-          <button type="button" className="place-link" onClick={() => onOpenPlace?.(recipe.place.id)}>
-            <span className="place-link-kind">{PLACE_KIND_LABELS[recipe.place.kind] ?? "Campus place"}</span>
-            <span className="place-link-name">More from {recipe.place.name}</span>
+          <button type="button" className="place-link" onClick={() => onOpenPlace?.(recipe.place)}>
+            <span className="place-link-kind">{recipe.place.city ? recipe.place.country : "Country"}</span>
+            <span className="place-link-name">More from {recipe.place.city || recipe.place.country}</span>
             <span aria-hidden="true">›</span>
           </button>
         )}

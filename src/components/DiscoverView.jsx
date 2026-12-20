@@ -1,10 +1,10 @@
 import { DIETARY } from "../../shared/recipeOptions.js";
-import { PLACE_KIND_LABELS } from "../../shared/campuses.js";
-import { hasActiveFilters, EMPTY_FILTERS } from "../filters.js";
+import { placeLabel } from "../../shared/geo.js";
+import { EMPTY_FILTERS, SORT_OPTIONS, hasActiveFilters } from "../filters.js";
 import { formatPrepTime, plural } from "../format.js";
 import { API_URL } from "../api.js";
 import Avatar, { displayName } from "./Avatar.jsx";
-import { SearchIcon } from "./Welcome.jsx";
+import { DiceIcon, SearchIcon } from "./Welcome.jsx";
 
 export const PAGE_SIZE = 30;
 
@@ -39,7 +39,7 @@ export function RecipeRow({ recipe, onOpen, showPlace = true }) {
           <span className="recipe-row-by">
             <Avatar name={recipe.sharedBy} size={18} />
             {displayName(recipe.sharedBy)}
-            {showPlace && recipe.place ? ` · ${recipe.place.name}` : ""}
+            {showPlace && recipe.place ? ` · ${placeLabel(recipe.place)}` : ""}
           </span>
           <span className="recipe-row-meta">
             {recipe.country} · {formatPrepTime(recipe.prepTimeMinutes)}
@@ -59,19 +59,20 @@ function Chip({ checked, onChange, children }) {
   );
 }
 
-/** Search, filters, the busiest places, and the newest dishes on campus. */
+/** Search, filters and sorting, Surprise me, the countries cooking most, and the dishes. */
 export default function DiscoverView({
-  campus,
   recipes,
   total,
   stats,
-  topPlaces,
+  topCountries,
   filters,
   onFiltersChange,
   shown,
   onShowMore,
   onOpenRecipe,
-  onOpenPlace,
+  onOpenCountry,
+  onSurprise,
+  spinning,
 }) {
   const set = (field, value) => onFiltersChange({ ...filters, [field]: value });
   const active = hasActiveFilters(filters);
@@ -82,11 +83,11 @@ export default function DiscoverView({
     <section className="view" aria-labelledby="discover-title">
       <header className="view-header">
         <h2 id="discover-title" className="large-title">
-          Discover {campus.short}
+          Discover
         </h2>
         <p className="subtle">
-          {plural(stats.recipes, "dish", "dishes")} from {plural(stats.countries.length, "culture")} in{" "}
-          {plural(stats.places, "place")}
+          {plural(stats.recipes, "dish", "dishes")} from {plural(stats.countries.length, "culture")}, pinned in{" "}
+          {plural(stats.regions, "country", "countries")}
         </p>
       </header>
 
@@ -98,7 +99,7 @@ export default function DiscoverView({
           type="search"
           value={filters.query}
           onChange={(event) => set("query", event.target.value)}
-          placeholder="Dishes, people, halls, ingredients"
+          placeholder="Dishes, people, places, ingredients"
           autoComplete="off"
         />
       </label>
@@ -117,6 +118,29 @@ export default function DiscoverView({
         ))}
       </div>
 
+      <button type="button" className="surprise-card" onClick={onSurprise} disabled={spinning || recipes.length === 0}>
+        <span className="surprise-icon" aria-hidden="true">
+          <DiceIcon />
+        </span>
+        <span className="surprise-text">
+          <span className="surprise-title">{spinning ? "Spinning the globe…" : "Surprise me"}</span>{" "}
+          <span className="surprise-meta">
+            {active ? "Spin to a random dish that matches your filters" : "Spin to a random country and a dish from it"}
+          </span>
+        </span>
+      </button>
+
+      <div className="pill-selects">
+      <label className="select-pill">
+        <span>Sort</span>
+        <select value={filters.sort} onChange={(event) => set("sort", event.target.value)}>
+          {SORT_OPTIONS.map(({ value, label }) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
       {stats.countries.length > 1 && (
         <label className="select-pill">
           <span>Culture</span>
@@ -130,10 +154,11 @@ export default function DiscoverView({
           </select>
         </label>
       )}
+      </div>
 
       <div className="results-line">
         <p role="status">
-          {active ? `${plural(recipes.length, "dish", "dishes")} match` : `${plural(total, "dish", "dishes")} on campus`}
+          {active ? `${plural(recipes.length, "dish", "dishes")} match` : `${plural(total, "dish", "dishes")} on the globe`}
         </p>
         {active && (
           <button type="button" className="text-btn" onClick={() => onFiltersChange(EMPTY_FILTERS)}>
@@ -142,19 +167,17 @@ export default function DiscoverView({
         )}
       </div>
 
-      {!active && topPlaces.length > 0 && (
+      {!active && topCountries.length > 0 && (
         <section aria-labelledby="places-title" className="section">
           <h3 id="places-title" className="section-title">
-            Busy kitchens
+            Countries cooking
           </h3>
           <ul className="place-strip">
-            {topPlaces.map((place) => (
-              <li key={place.id}>
-                <button type="button" className="place-card" onClick={() => onOpenPlace(place.id)}>
-                  <span className="place-card-name">{place.name}</span>
-                  <span className="place-card-meta">
-                    {plural(place.count, "dish", "dishes")} · {PLACE_KIND_LABELS[place.kind]}
-                  </span>
+            {topCountries.map((country) => (
+              <li key={country.code}>
+                <button type="button" className="place-card" onClick={() => onOpenCountry(country.code)}>
+                  <span className="place-card-name">{country.name}</span>
+                  <span className="place-card-meta">{plural(country.count, "dish", "dishes")}</span>
                 </button>
               </li>
             ))}
@@ -164,12 +187,12 @@ export default function DiscoverView({
 
       <section aria-labelledby="fresh-title" className="section">
         <h3 id="fresh-title" className="section-title">
-          {active ? "Matches" : "Fresh on campus"}
+          {active ? "Matches" : filters.sort === "newest" ? "Fresh from around the world" : "All dishes"}
         </h3>
         {recipes.length === 0 ? (
           <p className="empty-note">
             {total === 0
-              ? "Nobody has shared a dish here yet. Be the first."
+              ? "Nobody has pinned a dish yet. Be the first."
               : "Nothing matches these filters. Try removing one."}
           </p>
         ) : (
