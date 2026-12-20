@@ -1,6 +1,7 @@
-/* axwrld: an Apple-like layer of glass over a living 3D globe.
-   System type (SF on Apple devices), one accent, translucent surfaces
-   that let the map show through, and quick critically damped motion. */
+/* axwrld: an Apple-like layer of glass over a living 3D globe in space.
+   System type (SF on Apple devices), a kitchen palette (saffron, tomato,
+   ube, basil), translucent surfaces that let the planets glow through,
+   and quick critically damped motion. */
 
 :root {
   --ink: #1d1d1f;
@@ -9,16 +10,20 @@
   --line: rgba(0, 0, 0, 0.08);
   --fill: rgba(118, 118, 128, 0.12);
   --fill-strong: rgba(118, 118, 128, 0.2);
-  --accent: #00853e;
-  --accent-ink: #006b31;
-  --blue: #0071e3;
+  --accent: #6236c9; /* ube */
+  --accent-ink: #4f27ad;
+  --saffron: #f6a313;
+  --tomato: #d6371f;
+  --basil: #2f9e57;
+  --space: #120c2a;
+  --blue: #6236c9;
   --danger: #c9341f;
   --local: #2f9e57;
   --grocery: #0a84ff;
   --specialty: #bf5af2;
-  --glass: rgba(255, 255, 255, 0.72);
-  --glass-strong: rgba(255, 255, 255, 0.86);
-  --glass-edge: rgba(255, 255, 255, 0.65);
+  --glass: rgba(255, 253, 250, 0.8);
+  --glass-strong: rgba(255, 255, 255, 0.9);
+  --glass-edge: rgba(255, 255, 255, 0.55);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06), 0 2px 8px rgba(0, 0, 0, 0.06);
   --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.05), 0 18px 50px rgba(0, 0, 0, 0.14);
   --r-sm: 10px;
@@ -48,7 +53,7 @@ body {
   font: 400 15px/1.47 var(--font);
   letter-spacing: -0.01em;
   color: var(--ink);
-  background: #f5f5f7;
+  background: var(--space);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   overflow: hidden;
@@ -183,12 +188,13 @@ ol {
 }
 
 .btn-primary {
-  background: var(--ink);
+  background: linear-gradient(135deg, #7446e0, #5328b8);
   color: #fff;
+  box-shadow: 0 6px 18px rgba(98, 54, 201, 0.32);
 }
 
 .btn-primary:hover {
-  background: #000;
+  background: linear-gradient(135deg, #6a3bd8, #4a22a8);
 }
 
 .btn-quiet:hover {
@@ -312,11 +318,19 @@ ol {
   transform: scale(0.96);
 }
 
+/* A ticked filter wears its food colour: Vegan is matcha green, Halal is berry. */
 .chip input:checked + span,
 .chip.is-on span {
-  background: var(--ink);
-  border-color: var(--ink);
+  background: var(--food-ink, var(--ink));
+  border-color: var(--food-ink, var(--ink));
   color: #fff;
+}
+
+@media (hover: hover) {
+  .chip:hover input:not(:checked) + span {
+    background: var(--food-wash, var(--fill));
+    color: var(--food-text, var(--ink));
+  }
 }
 
 .chip input:focus-visible + span {
@@ -352,9 +366,64 @@ ol {
   inset: 0;
 }
 
-/* Space behind the globe: a soft daylight sky, not a black void. */
+/* Space behind the globe: a deep aubergine night with faint ube and saffron nebulae. */
 .app {
-  background: radial-gradient(120% 90% at 60% 40%, #f7fafc 0%, #e6edf3 55%, #d5dfe8 100%);
+  background:
+    radial-gradient(55% 45% at 82% 18%, rgba(246, 163, 19, 0.13), transparent 70%),
+    radial-gradient(60% 55% at 18% 78%, rgba(122, 70, 230, 0.3), transparent 70%),
+    radial-gradient(70% 60% at 62% 50%, rgba(46, 74, 170, 0.28), transparent 75%),
+    linear-gradient(180deg, #0e0a24 0%, #170f36 55%, #1d1240 100%);
+}
+
+.app > .space {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.space-stars {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Each planet is placed by SpaceBackdrop (a transform per camera move). */
+.planet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+}
+
+.planet-art,
+.planet-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.planet-art {
+  filter: drop-shadow(0 0 18px rgba(255, 214, 150, 0.12));
+  animation: planet-in 1100ms var(--ease) both;
+}
+
+/* The far plum drifts behind the sheet, out of focus, tinting the glass. */
+.planet-plum .planet-art {
+  filter: blur(3px);
+  opacity: 0.85;
+}
+
+.planet-blueberry .planet-art {
+  opacity: 0.9;
+}
+
+@keyframes planet-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
 }
 
 /* MapLibre's own stylesheet makes the container position: relative; keep it full-screen. */
@@ -381,7 +450,7 @@ ol {
 }
 
 .world .maplibregl-ctrl-attrib {
-  background: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.7);
   font-size: 11px;
 }
 
@@ -396,7 +465,7 @@ ol {
   background: rgba(255, 255, 255, 0.82);
   -webkit-backdrop-filter: blur(14px) saturate(180%);
   backdrop-filter: blur(14px) saturate(180%);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+  box-shadow: 0 4px 16px rgba(8, 4, 30, 0.35);
   font: 600 13px/1 var(--font);
   color: var(--ink);
   transition: transform 180ms var(--ease), box-shadow 180ms ease;
@@ -417,12 +486,24 @@ ol {
   border-bottom: 1px solid rgba(255, 255, 255, 0.8);
 }
 
+/* A marker on the far side of the globe would show through it in the wrong place: hide it,
+   and fade it in as the globe turns it into view. */
+.world .maplibregl-marker {
+  transition: opacity 240ms ease;
+}
+
+.world .maplibregl-marker-covered {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
 .world-marker:hover {
   transform: translateY(-2px) scale(1.04);
 }
 
 .world-marker.is-selected {
-  background: var(--ink);
+  background: linear-gradient(135deg, #7446e0, #5328b8);
+  border-color: rgba(255, 255, 255, 0.9);
   color: #fff;
   z-index: 2;
 }
@@ -439,8 +520,8 @@ ol {
   margin-left: -8px;
   border: 2px solid #fff;
   border-radius: 50%;
-  background: #e8f3ec;
-  color: var(--accent-ink);
+  background: #fff0d1;
+  color: #7a3e00;
   font-size: 10px;
   font-weight: 700;
 }
@@ -451,7 +532,7 @@ ol {
 }
 
 .world-marker.is-selected .world-marker-face {
-  border-color: var(--ink);
+  border-color: #5f33c8;
 }
 
 .world-marker-face:first-child {
@@ -474,8 +555,9 @@ ol {
   display: grid;
   place-items: center;
   padding: 20px;
-  background: radial-gradient(120% 80% at 50% 100%, rgba(245, 245, 247, 0.1), rgba(245, 245, 247, 0.55));
+  background: radial-gradient(120% 80% at 50% 100%, transparent, rgba(14, 10, 36, 0.35));
 }
+
 
 .welcome-card {
   width: min(440px, 100%);
@@ -496,7 +578,10 @@ ol {
 }
 
 .welcome .wordmark {
-  color: var(--accent-ink);
+  background: linear-gradient(90deg, var(--tomato), #e0711b 45%, var(--accent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 .welcome-lede {
@@ -569,7 +654,7 @@ ol {
   margin: 14px 20px 0;
   padding: 8px 12px;
   border-radius: var(--r-md);
-  background: var(--fill);
+  background: #ffe4dc;
   font-size: 13px;
   color: var(--ink-2);
 }
@@ -582,7 +667,13 @@ ol {
   padding: 14px 16px;
   border: 0;
   border-radius: var(--r-lg);
-  background: linear-gradient(135deg, #1d1d1f, #2c3a33);
+  /* Dusk over the planet: ube into tomato into saffron, with a few stars. */
+  background:
+    radial-gradient(1.2px 1.2px at 62% 28%, rgba(255, 255, 255, 0.9), transparent),
+    radial-gradient(1px 1px at 74% 70%, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1.4px 1.4px at 88% 38%, rgba(255, 255, 255, 0.8), transparent),
+    linear-gradient(110deg, #4b23a8 0%, #8a2f8f 42%, #c9381f 78%, #e2741a 100%);
+  box-shadow: 0 10px 26px rgba(150, 50, 110, 0.32);
   color: #fff;
   text-align: left;
   transition: transform 140ms ease-out, opacity 160ms ease;
@@ -629,7 +720,7 @@ ol {
 
 .surprise-meta {
   font-size: 13px;
-  opacity: 0.75;
+  color: rgba(255, 255, 255, 0.88);
 }
 
 .pill-selects {
@@ -718,8 +809,8 @@ ol {
   margin: 14px 16px 0;
   padding: 10px 14px;
   border-radius: var(--r-md);
-  background: #e6f4ea;
-  color: #1e5631;
+  background: #fff0d1;
+  color: #6b3600;
   font-weight: 500;
 }
 
@@ -807,7 +898,9 @@ ol {
   padding: 14px;
   border: 0;
   border-radius: var(--r-lg);
-  background: linear-gradient(160deg, #ffffff, #f2f5f3);
+  background:
+    radial-gradient(60px 60px at 85% 18%, color-mix(in srgb, var(--food-ink, #999) 22%, transparent), transparent 70%),
+    linear-gradient(160deg, #ffffff, var(--food-wash, #f2f5f3));
   box-shadow: var(--shadow-sm);
   text-align: left;
   align-content: end;
@@ -825,7 +918,7 @@ ol {
 
 .place-card-meta {
   font-size: 12px;
-  color: var(--ink-3);
+  color: var(--food-text, var(--ink-3));
 }
 
 .recipe-list {
@@ -868,8 +961,10 @@ ol {
   display: grid;
   place-items: center;
   font: 700 24px/1 var(--font-display);
-  color: var(--accent-ink);
-  background: linear-gradient(145deg, #eaf5ee, #dbeee2);
+  color: var(--food-ink, var(--accent-ink));
+  background:
+    radial-gradient(70% 70% at 30% 25%, #ffffff, transparent 70%),
+    var(--food-wash, #ebe2ff);
 }
 
 .recipe-row-text {
@@ -970,8 +1065,9 @@ ol {
 .dish-hero-empty {
   aspect-ratio: 16 / 9;
   background:
-    radial-gradient(90% 120% at 15% 10%, #f4fbf6 0%, transparent 60%),
-    linear-gradient(150deg, #e3f2e8, #cfe6d7);
+    radial-gradient(90% 120% at 15% 10%, #ffffff 0%, transparent 60%),
+    radial-gradient(50% 70% at 90% 90%, color-mix(in srgb, var(--food-ink, #6236c9) 30%, transparent), transparent 70%),
+    var(--food-wash, #ebe2ff);
 }
 
 .dish-hero-letter {
@@ -982,7 +1078,7 @@ ol {
   padding-bottom: 30px;
   font: 700 84px/1 var(--font-display);
   letter-spacing: -0.04em;
-  color: rgba(0, 107, 49, 0.28);
+  color: color-mix(in srgb, var(--food-ink, #6236c9) 32%, transparent);
 }
 
 .hero-pill {
@@ -1049,8 +1145,8 @@ ol {
 }
 
 .pill-diet {
-  background: #e6f4ea;
-  color: #1e5631;
+  background: var(--food-wash, #dcf3e3);
+  color: var(--food-text, #175c33);
 }
 
 .recipe-story p {
@@ -1170,7 +1266,8 @@ ol {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: var(--fill);
+  background: #fff0d1;
+  color: #7a3e00;
   font-size: 13px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -1190,7 +1287,7 @@ ol {
   padding: 14px 16px;
   border: 0;
   border-radius: var(--r-lg);
-  background: var(--ink);
+  background: linear-gradient(120deg, #2a1660, #4b23a8);
   color: #fff;
   text-align: left;
   transition: transform 120ms ease-out;
@@ -1510,7 +1607,7 @@ input[type="file"]:focus-visible + * ,
   .welcome {
     place-items: end center;
     padding-bottom: max(20px, env(safe-area-inset-bottom));
-    background: linear-gradient(to bottom, transparent 40%, rgba(245, 245, 247, 0.5));
+    background: linear-gradient(to bottom, transparent 40%, rgba(14, 10, 36, 0.45));
   }
 
   .welcome-card {

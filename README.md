@@ -38,7 +38,7 @@ Together, these components offer an immersive, culturally enriched cooking exper
 
 1. **Backend** (repository root): Node.js, Express, Mongoose
 2. **Database**: MongoDB. `nutrients.json` and `recipe.json` are static data for the AI Chef.
-3. **Frontend** (`src/`): React and MapLibre GL (globe projection), built with Vite. Country outlines and cities from Natural Earth (public domain)
+3. **Frontend** (`src/`): React and MapLibre GL (globe projection), built with Vite. Earth imagery from NASA Blue Marble via GIBS, country outlines and cities from Natural Earth (all public domain)
 4. **AI Chef** (phase 2): Python, Flask and Ollama (`main.py`)
 
 ## Taste the world (phase 1, v2)
@@ -56,7 +56,9 @@ What you can do:
 - **Read a dish.** A photo (or a lettered card), who shared it and where it is from, time, servings, dietary tags, the story, ingredients grouped by where to get them (**Local**, **Grocery store**, **Specialty or online**, each with an optional "where to find it" note), and numbered steps. **More from …** opens its city or country; **Copy link to this dish** copies `/?recipe=<id>`.
 - **Share a dish.** Add a photo (shrunk in the browser before upload), the dish, its culture, **where it's from** (search 1,250 cities or tap the globe; the pin can be dragged, and an optional place name covers a town that is not listed), time, ingredients with where to get each, steps, dietary tags, the story, your name (remembered for next time) and an optional campus group. The culture fills in from the pin's country. Escape or Cancel asks before throwing away a started dish. Everything works with the keyboard.
 
-The interface follows Apple's design language: system type, translucent glass surfaces over the globe (solid when the system asks for reduced transparency), a sheet that sits beside the globe on a desktop and rises from the bottom on a phone, and quick, critically damped motion that becomes a plain change under reduced motion.
+The Earth is NASA's Blue Marble (shaded relief and sea-floor depth), floating in space among stars and planets that are food: a tomato, a ringed citrus, a dumpling, a watermelon, a blueberry and a chilli comet. Space moves only with the camera: turning the globe slides the stars and planets at different depths, zooming pushes them outward, and a Surprise spin streaks the stars. Close in, the street map takes over from the imagery.
+
+The interface follows Apple's design language: system type, translucent glass surfaces over the globe (solid when the system asks for reduced transparency), a sheet that sits beside the globe on a desktop and rises from the bottom on a phone, and quick, critically damped motion that becomes a plain change under reduced motion. Its colours come from the kitchen (`src/palette.js`): ube for actions, a dusk gradient for Surprise me, and a food colour per filter (Vegan is matcha, Gluten-free saffron), all with text at WCAG AA contrast. Every camera move starts and ends at rest (`src/world/motion.js`), and the welcome globe coasts to a stop rather than halting.
 
 **Places.** `public/world/` holds Natural Earth's 177 country outlines (1:110m) and its 1,251 populated places (1:50m), slimmed by `npm run fetch-world`. The server names every pin itself from these (`shared/geo.js`): a listed city within 25 km wins, otherwise the country under the pin (with its nearest city if that is within 50 km and in the same country), otherwise the nearest city within 400 km for small islands. A pin in open water is refused. The browser sends only the pin and an optional place name; the country always comes from the map.
 
@@ -69,7 +71,7 @@ npm install
 npm run demo
 ```
 
-Open **http://localhost:3000**. The globe needs an internet connection for its base map (OpenFreeMap, no key needed). `npm run demo` starts a local MongoDB (data kept in `.mongo-data/`, which is git-ignored), adds the starter recipes, and runs the API on port 5050 and the frontend on port 3000. The first run downloads MongoDB, which can take a minute. Stop it with Ctrl+C. `PORT` and `WEB_PORT` change the two ports, and `MONGO_DATA_DIR` the data folder.
+Open **http://localhost:3000**. The globe needs an internet connection for its imagery (NASA GIBS) and street map (OpenFreeMap); neither needs a key. `npm run demo` starts a local MongoDB (data kept in `.mongo-data/`, which is git-ignored), adds the starter recipes, and runs the API on port 5050 and the frontend on port 3000. The first run downloads MongoDB, which can take a minute. Stop it with Ctrl+C. `PORT` and `WEB_PORT` change the two ports, and `MONGO_DATA_DIR` the data folder.
 
 To start over with only the starter recipes, stop the demo and delete `.mongo-data/`.
 

@@ -2,13 +2,31 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef } from "react";
 import { initials, isStarter } from "./Avatar.jsx";
+import SpaceBackdrop from "./SpaceBackdrop.jsx";
+import { during, easeOutCubic, mix, spinEase } from "../world/motion.js";
 
 const BASEMAP = "https://tiles.openfreemap.org/styles/positron";
-const ACCENT = "#0a7d4f";
+// NASA's Blue Marble with shaded relief and sea-floor depth: public domain, no key needed.
+const EARTH_TILES =
+  "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg";
+const SAFFRON = "#ffb020";
+const COUNTRY_TINT = [
+  "case",
+  ["boolean", ["feature-state", "selected"], false],
+  0.45,
+  ["boolean", ["feature-state", "hover"], false],
+  ["case", ["boolean", ["feature-state", "active"], false], 0.52, 0.14],
+  ["boolean", ["feature-state", "active"], false],
+  0.36,
+  0,
+];
+const TOMATO = "#ff5a36";
 // The whole globe, sized to the screen: about two thirds of its shorter side.
 const homeZoom = () =>
   Math.min(2.3, Math.max(0.7, Math.log2(Math.min(window.innerWidth, window.innerHeight) / 900) + 2.05));
 export const HOME_VIEW = { center: [12, 22], pitch: 0, bearing: 0 };
+// The globe's radius on screen at the home zoom, which the planets are laid out around.
+const homeRadius = () => ((512 * 2 ** homeZoom()) / (2 * Math.PI)) * Math.cos((HOME_VIEW.center[1] * Math.PI) / 180);
 const reduceMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
 /** The floating marker over a place where dishes have been shared: up to three faces and a count. */
@@ -40,9 +58,7 @@ function pinElement() {
   return el;
 }
 
-const easeOutCubic = (t) => 1 - (1 - t) ** 3;
-const easeInOutCubic = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
-const mix = (a, b, t) => a + (b - a) * t;
+const IDLE_SPEED = 5; // degrees a second on the welcome screen
 
 /**
  * The 3D globe. Countries with matching dishes are tinted; each place with dishes carries a
@@ -79,6 +95,8 @@ export default function GlobeWorld({
   padding,
 }) {
   const containerRef = useRef(null);
+  const spaceRef = useRef(null);
+  const coastRef = useRef(0);
   const mapRef = useRef(null);
   const readyRef = useRef(false);
   const markersRef = useRef([]);
@@ -106,6 +124,7 @@ export default function GlobeWorld({
       maxZoom: 12,
       attributionControl: false,
       renderWorldCopies: false,
+      fadeDuration: 200,
     });
     mapRef.current = map;
     window.__globeMap = map;
@@ -113,7 +132,7 @@ export default function GlobeWorld({
       new maplibregl.AttributionControl({
         compact: true,
         customAttribution:
-          'Countries and cities: <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a>',
+          'Imagery: <a href="https://earthdata.nasa.gov/gibs" target="_blank" rel="noopener">NASA Blue Marble</a> · Countries and cities: <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a>',
       }),
       "bottom-right",
     );
@@ -121,13 +140,14 @@ export default function GlobeWorld({
 
     map.on("style.load", () => {
       map.setProjection({ type: "globe" });
+      // A thin blue atmosphere around the Earth, glowing against space.
       map.setSky({
-        "sky-color": "#dfe9f3",
-        "horizon-color": "#f4f7fa",
-        "fog-color": "#f4f7fa",
-        "sky-horizon-blend": 0.6,
-        "horizon-fog-blend": 0.5,
-        "fog-ground-blend": 0.6,
+        "sky-color": "#4f8fe8",
+        "horizon-color": "#a9d6ff",
+        "fog-color": "#a9d6ff",
+        "sky-horizon-blend": 0.5,
+        "horizon-fog-blend": 0.6,
+        "fog-ground-blend": 0.8,
         "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 5, 1, 7, 0],
       });
     });
@@ -136,15 +156,39 @@ export default function GlobeWorld({
       containerRef.current
         ?.querySelector(".maplibregl-ctrl-attrib.maplibregl-compact-show")
         ?.classList.remove("maplibregl-compact-show");
-      for (const layer of map.getStyle().layers) {
+      const layers = map.getStyle().layers;
+      // The Earth itself: satellite colour and relief up close to a country; past that, the
+      // street map takes over for detail.
+      const firstLine = layers.find((layer) => layer.type === "line" || layer.type === "symbol")?.id;
+      map.addSource("earth", { type: "raster", tiles: [EARTH_TILES], tileSize: 256, maxzoom: 8 });
+      map.addLayer(
+        {
+          id: "earth",
+          type: "raster",
+          source: "earth",
+          paint: {
+            "raster-opacity": ["interpolate", ["linear"], ["zoom"], 5.5, 1, 7.5, 0],
+            "raster-saturation": 0.12,
+            "raster-fade-duration": 250,
+          },
+        },
+        firstLine,
+      );
+      // Light names on the dark Earth; the street map's own dark names once it takes over.
+      const labelColor = ["interpolate", ["linear"], ["zoom"], 5.5, "#ffffff", 7.5, "#3a3a3c"];
+      const haloColor = ["interpolate", ["linear"], ["zoom"], 5.5, "rgba(14,10,40,0.72)", 7.5, "rgba(255,255,255,0.9)"];
+      for (const layer of layers) {
         if (layer.type === "fill-extrusion") {
           map.removeLayer(layer.id);
-        } else if (layer.type === "fill" && /water|ocean/.test(layer.id)) {
-          // A soft blue sea reads as a globe; the basemap's grey reads as a document.
-          map.setPaintProperty(layer.id, "fill-color", "#cfe1ee");
+        } else if (layer.type === "line") {
+          // Roads, rivers and borders appear only once the street map does.
+          map.setLayerZoomRange(layer.id, Math.max(layer.minzoom ?? 0, 6.5), layer.maxzoom ?? 24);
         } else if (layer.type === "symbol" && map.getLayoutProperty(layer.id, "text-field")) {
           // One script on the map: English names where the tiles have them.
           map.setLayoutProperty(layer.id, "text-field", ["coalesce", ["get", "name:en"], ["get", "name_en"], ["get", "name"]]);
+          map.setPaintProperty(layer.id, "text-color", labelColor);
+          map.setPaintProperty(layer.id, "text-halo-color", haloColor);
+          map.setPaintProperty(layer.id, "text-halo-width", 1.2);
         }
       }
       const firstSymbol = map.getStyle().layers.find((layer) => layer.type === "symbol")?.id;
@@ -158,21 +202,14 @@ export default function GlobeWorld({
             "fill-color": [
               "case",
               ["boolean", ["feature-state", "selected"], false],
-              "#1d1d1f",
+              TOMATO,
               ["boolean", ["feature-state", "active"], false],
-              ACCENT,
-              "#8e9aa6",
+              SAFFRON,
+              "#ffffff",
             ],
-            "fill-opacity": [
-              "case",
-              ["boolean", ["feature-state", "selected"], false],
-              0.55,
-              ["boolean", ["feature-state", "hover"], false],
-              ["case", ["boolean", ["feature-state", "active"], false], 0.42, 0.16],
-              ["boolean", ["feature-state", "active"], false],
-              0.26,
-              0.04,
-            ],
+            // The outlines are drawn for the whole globe; up close they are coarser than the imagery,
+            // so the tint fades back as you zoom in.
+            "fill-opacity": ["interpolate", ["linear"], ["zoom"], 3, COUNTRY_TINT, 6, ["*", 0.4, COUNTRY_TINT]],
           },
         },
         firstSymbol,
@@ -182,14 +219,51 @@ export default function GlobeWorld({
           id: "countries-line",
           type: "line",
           source: "countries",
-          paint: { "line-color": "#ffffff", "line-width": 0.8, "line-opacity": 0.8 },
+          paint: {
+            "line-color": [
+              "case",
+              ["boolean", ["feature-state", "selected"], false],
+              "#ffd0c2",
+              ["boolean", ["feature-state", "active"], false],
+              "#ffd27a",
+              "#ffffff",
+            ],
+            "line-width": [
+              "case",
+              ["any", ["boolean", ["feature-state", "selected"], false], ["boolean", ["feature-state", "active"], false]],
+              1.3,
+              0.6,
+            ],
+            "line-opacity": [
+              "case",
+              ["any", ["boolean", ["feature-state", "selected"], false], ["boolean", ["feature-state", "active"], false]],
+              0.9,
+              0.35,
+            ],
+          },
         },
         firstSymbol,
       );
       readyRef.current = true;
       map.fire("globe:ready");
       map.setPadding(paddingRef.current ?? { top: 0, bottom: 0, left: 0, right: 0 });
+      moveSpace();
     });
+
+    // Space moves with the camera.
+    const moveSpace = () => {
+      const center = map.getCenter();
+      spaceRef.current?.update({
+        lng: center.lng,
+        lat: center.lat,
+        zoom: map.getZoom(),
+        padding: map.getPadding(),
+        homeZoom: homeZoom(),
+        radius: homeRadius(),
+      });
+    };
+    map.on("move", moveSpace);
+    map.on("resize", moveSpace);
 
     map.on("mousemove", "countries-fill", (event) => {
       const id = event.features[0]?.id;
@@ -272,7 +346,10 @@ export default function GlobeWorld({
           const element = markerElement({ ...info, selected: key === selectedKey });
           element.addEventListener("click", (event) => {
             event.stopPropagation();
-            if (!spinningRef.current) handlers.current.onPlaceClick?.(key);
+            if (spinningRef.current) return;
+            // While sharing, a tap on a marker pins the dish to that place.
+            if (pickingRef.current) handlers.current.onPick?.({ lat: info.location.lat, lng: info.location.lng });
+            else handlers.current.onPlaceClick?.(key);
           });
           return new maplibregl.Marker({ element, anchor: "bottom", offset: [0, -4] })
             .setLngLat([info.location.lng, info.location.lat])
@@ -309,11 +386,26 @@ export default function GlobeWorld({
   );
 
   // Keep the globe centred in the part of the screen the sheet leaves free.
+  // Leaving the welcome screen, the turning globe coasts to a stop as it slides over,
+  // instead of halting dead: the easing starts at the speed it was turning.
   useEffect(() => {
     const map = mapRef.current;
+    const coasting = performance.now() - coastRef.current < 250;
+    coastRef.current = 0;
     if (!map || !readyRef.current || !padding) return;
-    if (reduceMotion()) map.jumpTo({ padding });
-    else map.easeTo({ padding, duration: 700 });
+    if (reduceMotion()) {
+      map.jumpTo({ padding });
+      return;
+    }
+    const duration = 900;
+    const center = map.getCenter();
+    map.easeTo({
+      padding,
+      duration,
+      easing: easeOutCubic,
+      // easeOutCubic starts at 3x its average speed, so this distance matches the idle turn.
+      ...(coasting ? { center: [center.lng + (IDLE_SPEED * duration) / 1000 / 3, center.lat] } : {}),
+    });
   }, [padding]);
 
   // Fly to whatever is in focus.
@@ -337,15 +429,15 @@ export default function GlobeWorld({
     let cancelled = false;
     const target = { lng: spin.location.lng, lat: spin.location.lat };
     const endZoom = 4.2;
+    const endPadding = padding ?? { top: 0, bottom: 0, left: 0, right: 0 };
     const finish = () => {
       spinningRef.current = false;
       handlers.current.onSpinEnd?.(spin.key);
     };
 
     map.stop();
-    map.setPadding(padding ?? { top: 0, bottom: 0, left: 0, right: 0 });
     if (reduceMotion()) {
-      map.jumpTo({ center: [target.lng, target.lat], zoom: endZoom });
+      map.jumpTo({ center: [target.lng, target.lat], zoom: endZoom, padding: endPadding });
       finish();
       return undefined;
     }
@@ -353,23 +445,26 @@ export default function GlobeWorld({
     spinningRef.current = true;
     const start = map.getCenter();
     const startZoom = map.getZoom();
+    const startPadding = map.getPadding();
     // Always spin eastward, at least one whole turn, so it reads as the world spinning.
     const delta = ((((target.lng - start.lng) % 360) + 360) % 360) + 360;
     const lowest = Math.min(startZoom, homeZoom() - 0.3);
-    const duration = 3400;
+    const duration = 4000;
     const t0 = performance.now();
+    const side = (key, t) => mix(startPadding[key] ?? 0, endPadding[key] ?? 0, t);
 
     const step = (now) => {
       if (cancelled) return;
       const t = Math.min(1, (now - t0) / duration);
-      const spinT = easeOutCubic(t);
-      const travel = easeInOutCubic(t);
-      // Pull back to see the whole globe, then dive in to the place.
-      const zoom =
-        t < 0.55
-          ? mix(startZoom, lowest, easeInOutCubic(t / 0.55))
-          : mix(lowest, endZoom, easeInOutCubic((t - 0.55) / 0.45));
-      map.jumpTo({ center: [start.lng + delta * spinT, mix(start.lat, target.lat, travel)], zoom });
+      // Every part of the move starts and ends at rest and overlaps the next, so speeds never jump:
+      // pull back to see the whole globe while it gathers speed, then dive in as it slows.
+      const zoom = startZoom + (lowest - startZoom) * during(t, 0, 0.35) + (endZoom - lowest) * during(t, 0.42, 1);
+      const slide = during(t, 0, 0.3);
+      map.jumpTo({
+        center: [start.lng + delta * spinEase(t), mix(start.lat, target.lat, during(t, 0.1, 0.95))],
+        zoom,
+        padding: { top: side("top", slide), bottom: side("bottom", slide), left: side("left", slide), right: side("right", slide) },
+      });
       if (t < 1) frame = requestAnimationFrame(step);
       else finish();
     };
@@ -380,7 +475,7 @@ export default function GlobeWorld({
       if (!spinningRef.current) return;
       cancelled = true;
       cancelAnimationFrame(frame);
-      map.jumpTo({ center: [target.lng, target.lat], zoom: endZoom });
+      map.jumpTo({ center: [target.lng, target.lat], zoom: endZoom, padding: endPadding });
       finish();
     };
     const canvas = map.getCanvasContainer();
@@ -401,24 +496,42 @@ export default function GlobeWorld({
     if (!idle || reduceMotion()) return undefined;
     let frame = 0;
     let stopped = false;
+    let turning = false;
     const cleanupReady = whenReady((map) => {
-      let last = performance.now();
+      const begin = performance.now();
+      let last = begin;
+      turning = true;
       const turn = (now) => {
         if (stopped) return;
+        // Ease up to speed rather than lurching into motion.
+        const speed = IDLE_SPEED * during(now - begin, 0, 1500);
         const center = map.getCenter();
-        map.jumpTo({ center: [center.lng + ((now - last) / 1000) * 5, center.lat] });
+        map.jumpTo({ center: [center.lng + ((now - last) / 1000) * speed, center.lat] });
         last = now;
         frame = requestAnimationFrame(turn);
       };
       frame = requestAnimationFrame(turn);
+      // A hand on the globe stops it.
+      map.getCanvasContainer().addEventListener("pointerdown", stop, { once: true });
     });
-    return () => {
+    function stop() {
       stopped = true;
+      turning = false;
       cancelAnimationFrame(frame);
+    }
+    return () => {
+      if (turning) coastRef.current = performance.now();
+      stop();
       cleanupReady();
+      mapRef.current?.getCanvasContainer().removeEventListener("pointerdown", stop);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idle]);
 
-  return <div ref={containerRef} className="world" role="region" aria-label="3D globe of shared dishes" />;
+  return (
+    <>
+      <SpaceBackdrop ref={spaceRef} />
+      <div ref={containerRef} className="world" role="region" aria-label="3D globe of shared dishes" />
+    </>
+  );
 }

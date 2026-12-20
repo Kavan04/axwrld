@@ -5,6 +5,7 @@ import { formatPrepTime, plural } from "../format.js";
 import { API_URL } from "../api.js";
 import Avatar, { displayName } from "./Avatar.jsx";
 import { DiceIcon, SearchIcon } from "./Welcome.jsx";
+import { FILTER_FOODS, FOODS, foodFor, foodStyle } from "../palette.js";
 
 export const PAGE_SIZE = 30;
 
@@ -23,7 +24,11 @@ export function DishThumb({ recipe, size = 64 }) {
     );
   }
   return (
-    <span className="dish-thumb dish-thumb-letter" style={{ width: size, height: size }} aria-hidden="true">
+    <span
+      className="dish-thumb dish-thumb-letter"
+      style={{ width: size, height: size, ...foodStyle(foodFor(recipe.name)) }}
+      aria-hidden="true"
+    >
       {recipe.name.trim()[0]?.toUpperCase()}
     </span>
   );
@@ -50,9 +55,9 @@ export function RecipeRow({ recipe, onOpen, showPlace = true }) {
   );
 }
 
-function Chip({ checked, onChange, children }) {
+function Chip({ checked, onChange, food, children }) {
   return (
-    <label className={`chip${checked ? " is-on" : ""}`}>
+    <label className={`chip${checked ? " is-on" : ""}`} style={foodStyle(FOODS[food])}>
       <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
       <span>{children}</span>
     </label>
@@ -105,14 +110,19 @@ export default function DiscoverView({
       </label>
 
       <div className="chip-row" role="group" aria-label="Filters">
-        <Chip checked={filters.easyOnly} onChange={(on) => set("easyOnly", on)}>
+        <Chip checked={filters.easyOnly} onChange={(on) => set("easyOnly", on)} food={FILTER_FOODS.easy}>
           Easy to source
         </Chip>
-        <Chip checked={filters.maxMinutes === 30} onChange={(on) => set("maxMinutes", on ? 30 : 0)}>
+        <Chip checked={filters.maxMinutes === 30} onChange={(on) => set("maxMinutes", on ? 30 : 0)} food={FILTER_FOODS.quick}>
           30 min or less
         </Chip>
         {DIETARY.map(({ value, label }) => (
-          <Chip key={value} checked={filters.dietary.includes(value)} onChange={(on) => toggleDiet(value, on)}>
+          <Chip
+            key={value}
+            checked={filters.dietary.includes(value)}
+            onChange={(on) => toggleDiet(value, on)}
+            food={FILTER_FOODS[value]}
+          >
             {label}
           </Chip>
         ))}
@@ -175,7 +185,12 @@ export default function DiscoverView({
           <ul className="place-strip">
             {topCountries.map((country) => (
               <li key={country.code}>
-                <button type="button" className="place-card" onClick={() => onOpenCountry(country.code)}>
+                <button
+                  type="button"
+                  className="place-card"
+                  style={foodStyle(foodFor(country.code))}
+                  onClick={() => onOpenCountry(country.code)}
+                >
                   <span className="place-card-name">{country.name}</span>
                   <span className="place-card-meta">{plural(country.count, "dish", "dishes")}</span>
                 </button>

@@ -13,6 +13,7 @@ import {
   STORY_MAX,
 } from "../../shared/limits.js";
 import { DEFAULT_SOURCING, DIETARY } from "../../shared/recipeOptions.js";
+import { FILTER_FOODS, FOODS, foodStyle } from "../palette.js";
 import { placeFor, placeLabel } from "../../shared/geo.js";
 import { validateRecipe } from "../../shared/validateRecipe.js";
 import { photoToDataUrl } from "../photo.js";
@@ -409,7 +410,7 @@ export default function RecipeForm({ world, location, onLocationChange, onSubmit
         </legend>
         <p className="field-help">Tick everything the recipe already is, as written.</p>
         {DIETARY.map(({ value, label }) => (
-          <label key={value} className="chip">
+          <label key={value} className="chip" style={foodStyle(FOODS[FILTER_FOODS[value]])}>
             <input
               id={`recipe-dietary-${value}`}
               type="checkbox"

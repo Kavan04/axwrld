@@ -5,6 +5,7 @@ import { API_URL } from "../api.js";
 import { placeLabel } from "../../shared/geo.js";
 import Avatar, { displayName } from "./Avatar.jsx";
 import SourcingMeter from "./SourcingMeter.jsx";
+import { FILTER_FOODS, FOODS, foodFor, foodStyle } from "../palette.js";
 
 async function copyText(text) {
   if (navigator.clipboard?.writeText) {
@@ -47,7 +48,10 @@ export default function RecipeDetail({ recipe, onBack, backLabel = "Discover", o
         )}
       </div>
 
-      <div className={`dish-hero${recipe.hasPhoto ? "" : " dish-hero-empty"}`}>
+      <div
+        className={`dish-hero${recipe.hasPhoto ? "" : " dish-hero-empty"}`}
+        style={recipe.hasPhoto ? undefined : foodStyle(foodFor(recipe.name))}
+      >
         {recipe.hasPhoto ? (
           <img src={`${API_URL}/recipes/${recipe.id}/photo`} alt={recipe.name} />
         ) : (
@@ -76,7 +80,7 @@ export default function RecipeDetail({ recipe, onBack, backLabel = "Discover", o
           <li className="pill">{formatPrepTime(recipe.prepTimeMinutes)}</li>
           {recipe.servings ? <li className="pill">Serves {recipe.servings}</li> : null}
           {recipe.dietary.map((tag) => (
-            <li key={tag} className="pill pill-diet">
+            <li key={tag} className="pill pill-diet" style={foodStyle(FOODS[FILTER_FOODS[tag] ?? "basil"])}>
               {dietaryLabel(tag)}
             </li>
           ))}

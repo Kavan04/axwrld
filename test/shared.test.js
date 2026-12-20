@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { seedRecipes } from "../data/seedRecipes.js";
 import { normalizeIngredients, sourcingSummary, toIngredient } from "../shared/ingredients.js";
-import { STARTER_SET, normalizeDietary } from "../shared/recipeOptions.js";
+import { DIETARY, STARTER_SET, normalizeDietary } from "../shared/recipeOptions.js";
 import { validateRecipe } from "../shared/validateRecipe.js";
 import { countryAt, distanceKm, nearestCity, placeFor, placeKey, placeLabel } from "../shared/geo.js";
 import { loadWorld } from "../lib/world.js";
@@ -18,6 +18,8 @@ import {
   sortRecipes,
 } from "../src/filters.js";
 import { formatPrepTime, splitSteps } from "../src/format.js";
+import { during, smoother, spinEase } from "../src/world/motion.js";
+import { FILTER_FOODS, FOODS, foodFor } from "../src/palette.js";
 import { sourcingSentence } from "../src/components/SourcingMeter.jsx";
 
 const ing = (name, sourcing = "grocery") => ({ name, sourcing, note: "" });
@@ -271,5 +273,52 @@ describe("sorting and surprises", () => {
     const activity = placeActivity(list);
     expect([...activity.keys()]).toEqual(["VNM:Hanoi", "VEN:", "KEN:", "IND:"]);
     expect(activity.get("IND:").count).toBe(2);
+  });
+});
+
+describe("globe motion", () => {
+  const speedAt = (ease, t, h = 1e-3) => (ease(Math.min(1, t + h)) - ease(Math.max(0, t - h))) / (2 * h);
+
+  it("spins from rest to rest, always forward, without a sudden start", () => {
+    expect(spinEase(0)).toBe(0);
+    expect(spinEase(1)).toBeCloseTo(1, 10);
+    let last = 0;
+    for (let i = 1; i <= 200; i += 1) {
+      const value = spinEase(i / 200);
+      expect(value).toBeGreaterThanOrEqual(last);
+      last = value;
+    }
+    expect(speedAt(spinEase, 0.001)).toBeLessThan(0.05);
+    expect(speedAt(spinEase, 0.999)).toBeLessThan(0.05);
+    // Most of the turn happens early, then it glides.
+    expect(spinEase(0.5)).toBeGreaterThan(0.75);
+  });
+
+  it("eases each part of a move in and out within its own window", () => {
+    expect(during(0.1, 0.2, 0.6)).toBe(0);
+    expect(during(0.4, 0.2, 0.6)).toBeCloseTo(0.5, 10);
+    expect(during(0.9, 0.2, 0.6)).toBe(1);
+    expect(speedAt((t) => during(t, 0.2, 0.6), 0.2)).toBeCloseTo(0, 2);
+    expect(smoother(0.5)).toBeCloseTo(0.5, 10);
+  });
+});
+
+describe("the kitchen palette", () => {
+  // WCAG relative luminance contrast against white.
+  const contrastWithWhite = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05);
+  };
+
+  it("keeps white text readable on every filter colour, and dark text on every wash", () => {
+    for (const food of Object.values(FOODS)) {
+      expect(contrastWithWhite(food.ink)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastWithWhite(food.text) / contrastWithWhite(food.wash)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("gives every dietary filter a colour and every name the same colour each time", () => {
+    for (const { value } of DIETARY) expect(FOODS[FILTER_FOODS[value]]).toBeDefined();
+    expect(foodFor("Nigeria")).toBe(foodFor("Nigeria"));
   });
 });
