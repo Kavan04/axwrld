@@ -1,7 +1,6 @@
 /* axwrld: an Apple-like layer of glass over a living 3D globe in space.
    System type (SF on Apple devices), a kitchen palette (saffron, tomato,
-   ube, basil), translucent surfaces that let the planets glow through,
-   and quick critically damped motion. */
+   ube, basil), translucent surfaces, and quick critically damped motion. */
 
 :root {
   --ink: #1d1d1f;
@@ -104,8 +103,8 @@ ol {
 
 .glass {
   background: var(--glass);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
-  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
   border: 1px solid var(--glass-edge);
   box-shadow: var(--shadow-lg);
 }
@@ -366,65 +365,13 @@ ol {
   inset: 0;
 }
 
-/* Space behind the globe: a deep aubergine night with faint ube and saffron nebulae. */
+/* Space behind the globe: one static gradient, painted once. */
 .app {
   background:
-    radial-gradient(55% 45% at 82% 18%, rgba(246, 163, 19, 0.13), transparent 70%),
-    radial-gradient(60% 55% at 18% 78%, rgba(122, 70, 230, 0.3), transparent 70%),
-    radial-gradient(70% 60% at 62% 50%, rgba(46, 74, 170, 0.28), transparent 75%),
+    radial-gradient(70% 60% at 62% 50%, #22306e 0%, transparent 75%),
     linear-gradient(180deg, #0e0a24 0%, #170f36 55%, #1d1240 100%);
 }
 
-.app > .space {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.space-stars {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-/* Each planet is placed by SpaceBackdrop (a transform per camera move). */
-.planet {
-  position: absolute;
-  top: 0;
-  left: 0;
-  will-change: transform;
-}
-
-.planet-art,
-.planet-art svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.planet-art {
-  filter: drop-shadow(0 0 18px rgba(255, 214, 150, 0.12));
-  animation: planet-in 1100ms var(--ease) both;
-}
-
-/* The far plum drifts behind the sheet, out of focus, tinting the glass. */
-.planet-plum .planet-art {
-  filter: blur(3px);
-  opacity: 0.85;
-}
-
-.planet-blueberry .planet-art {
-  opacity: 0.9;
-}
-
-@keyframes planet-in {
-  from {
-    opacity: 0;
-    transform: scale(0.6);
-  }
-}
 
 /* MapLibre's own stylesheet makes the container position: relative; keep it full-screen. */
 .app > .world.maplibregl-map,
@@ -439,9 +386,7 @@ ol {
   border-radius: 12px;
   overflow: hidden;
   box-shadow: var(--shadow-sm);
-  background: var(--glass-strong);
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
+  background: #fff;
 }
 
 .world .maplibregl-ctrl-group button {
@@ -462,9 +407,7 @@ ol {
   padding: 3px 9px 3px 3px;
   border: 1px solid rgba(255, 255, 255, 0.8);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.82);
-  -webkit-backdrop-filter: blur(14px) saturate(180%);
-  backdrop-filter: blur(14px) saturate(180%);
+  background: #fff;
   box-shadow: 0 4px 16px rgba(8, 4, 30, 0.35);
   font: 600 13px/1 var(--font);
   color: var(--ink);
@@ -823,7 +766,6 @@ ol {
   from {
     opacity: 0;
     transform: scale(0.97);
-    filter: blur(6px);
   }
 }
 

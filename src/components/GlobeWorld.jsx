@@ -2,7 +2,6 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef } from "react";
 import { initials, isStarter } from "./Avatar.jsx";
-import SpaceBackdrop from "./SpaceBackdrop.jsx";
 import { during, easeOutCubic, mix, spinEase } from "../world/motion.js";
 
 const BASEMAP = "https://tiles.openfreemap.org/styles/positron";
@@ -25,8 +24,6 @@ const TOMATO = "#ff5a36";
 const homeZoom = () =>
   Math.min(2.3, Math.max(0.7, Math.log2(Math.min(window.innerWidth, window.innerHeight) / 900) + 2.05));
 export const HOME_VIEW = { center: [12, 22], pitch: 0, bearing: 0 };
-// The globe's radius on screen at the home zoom, which the planets are laid out around.
-const homeRadius = () => ((512 * 2 ** homeZoom()) / (2 * Math.PI)) * Math.cos((HOME_VIEW.center[1] * Math.PI) / 180);
 const reduceMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
 /** The floating marker over a place where dishes have been shared: up to three faces and a count. */
@@ -95,7 +92,6 @@ export default function GlobeWorld({
   padding,
 }) {
   const containerRef = useRef(null);
-  const spaceRef = useRef(null);
   const coastRef = useRef(0);
   const mapRef = useRef(null);
   const readyRef = useRef(false);
@@ -103,6 +99,7 @@ export default function GlobeWorld({
   const pinRef = useRef(null);
   const hoverRef = useRef(null);
   const selectedRef = useRef(null);
+  const selectedKeyRef = useRef(selectedKey);
   const spinningRef = useRef(false);
   const handlers = useRef({});
   handlers.current = { onPlaceClick, onCountryClick, onPick, onSpinEnd };
@@ -125,6 +122,8 @@ export default function GlobeWorld({
       attributionControl: false,
       renderWorldCopies: false,
       fadeDuration: 200,
+      // Sharper than 2x costs a lot of GPU for detail nobody can see on a moving globe.
+      pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
     });
     mapRef.current = map;
     window.__globeMap = map;
@@ -247,23 +246,8 @@ export default function GlobeWorld({
       readyRef.current = true;
       map.fire("globe:ready");
       map.setPadding(paddingRef.current ?? { top: 0, bottom: 0, left: 0, right: 0 });
-      moveSpace();
     });
 
-    // Space moves with the camera.
-    const moveSpace = () => {
-      const center = map.getCenter();
-      spaceRef.current?.update({
-        lng: center.lng,
-        lat: center.lat,
-        zoom: map.getZoom(),
-        padding: map.getPadding(),
-        homeZoom: homeZoom(),
-        radius: homeRadius(),
-      });
-    };
-    map.on("move", moveSpace);
-    map.on("resize", moveSpace);
 
     map.on("mousemove", "countries-fill", (event) => {
       const id = event.features[0]?.id;
@@ -291,7 +275,7 @@ export default function GlobeWorld({
 
     return () => {
       readyRef.current = false;
-      markersRef.current.forEach((marker) => marker.remove());
+      markersRef.current.forEach(({ marker }) => marker.remove());
       markersRef.current = [];
       pinRef.current?.remove();
       pinRef.current = null;
@@ -337,13 +321,13 @@ export default function GlobeWorld({
     [selectedCountry, countries],
   );
 
-  // One floating marker per place with dishes.
+  // One floating marker per place with dishes, rebuilt only when the places change.
   useEffect(
     () =>
       whenReady((map) => {
-        markersRef.current.forEach((marker) => marker.remove());
+        markersRef.current.forEach(({ marker }) => marker.remove());
         markersRef.current = [...activity.entries()].map(([key, info]) => {
-          const element = markerElement({ ...info, selected: key === selectedKey });
+          const element = markerElement({ ...info, selected: false });
           element.addEventListener("click", (event) => {
             event.stopPropagation();
             if (spinningRef.current) return;
@@ -351,14 +335,22 @@ export default function GlobeWorld({
             if (pickingRef.current) handlers.current.onPick?.({ lat: info.location.lat, lng: info.location.lng });
             else handlers.current.onPlaceClick?.(key);
           });
-          return new maplibregl.Marker({ element, anchor: "bottom", offset: [0, -4] })
+          const marker = new maplibregl.Marker({ element, anchor: "bottom", offset: [0, -4] })
             .setLngLat([info.location.lng, info.location.lat])
             .addTo(map);
+          return { key, marker, element };
         });
+        markersRef.current.forEach(({ key, element }) => element.classList.toggle("is-selected", key === selectedKeyRef.current));
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activity, selectedKey],
+    [activity],
   );
+
+  // Opening a place or dish only restyles its marker.
+  useEffect(() => {
+    selectedKeyRef.current = selectedKey;
+    markersRef.current.forEach(({ key, element }) => element.classList.toggle("is-selected", key === selectedKey));
+  }, [selectedKey]);
 
   // The draft pin while sharing.
   useEffect(
@@ -528,10 +520,5 @@ export default function GlobeWorld({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idle]);
 
-  return (
-    <>
-      <SpaceBackdrop ref={spaceRef} />
-      <div ref={containerRef} className="world" role="region" aria-label="3D globe of shared dishes" />
-    </>
-  );
+  return <div ref={containerRef} className="world" role="region" aria-label="3D globe of shared dishes" />;
 }
