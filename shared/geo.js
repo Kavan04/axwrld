@@ -78,6 +78,22 @@ export function placeFor(world, location) {
   return near ? { city: city ? near.name : "", country: near.country, code: near.code } : null;
 }
 
+/** Away from any listed city, pins are rounded to this grid (about 28 km at the equator). */
+export const GRID_DEG = 0.25;
+
+/**
+ * Where a pin is stored and shown. Never the exact spot someone tapped, which could be their
+ * home: the nearest listed city in the same country (within CITY_RADIUS_KM), or failing that the
+ * spot rounded to a quarter-degree grid. `place` is the place already worked out from the exact spot.
+ */
+export function publicLocation(world, location, place = placeFor(world, location)) {
+  const sameCountry = place ? world.cities.filter((city) => city.code === place.code) : world.cities;
+  const city = nearestCity(sameCountry, location, CITY_RADIUS_KM);
+  if (city) return { lat: city.lat, lng: city.lng };
+  const snap = (value) => Math.round(value / GRID_DEG) * GRID_DEG;
+  return { lat: snap(location.lat), lng: snap(location.lng) };
+}
+
 /** "Lagos, Nigeria", or "Nigeria" when no city is near. */
 export const placeLabel = (place) => (place ? [place.city, place.country].filter(Boolean).join(", ") : "");
 

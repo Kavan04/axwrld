@@ -4,7 +4,7 @@ import { seedRecipes } from "../data/seedRecipes.js";
 import { normalizeIngredients, sourcingSummary, toIngredient } from "../shared/ingredients.js";
 import { DIETARY, STARTER_SET, normalizeDietary } from "../shared/recipeOptions.js";
 import { validateRecipe } from "../shared/validateRecipe.js";
-import { countryAt, distanceKm, nearestCity, placeFor, placeKey, placeLabel } from "../shared/geo.js";
+import { countryAt, distanceKm, nearestCity, placeFor, placeKey, placeLabel, publicLocation } from "../shared/geo.js";
 import { loadWorld } from "../lib/world.js";
 import {
   EMPTY_FILTERS,
@@ -199,6 +199,15 @@ describe("geography", () => {
     [{ lat: 64.5, lng: -150 }, "United States"],
   ])("names %j as %s", (location, label) => {
     expect(placeLabel(placeFor(world, location))).toBe(label);
+  });
+
+  it("shows a pin at its city, never the exact spot", () => {
+    expect(publicLocation(world, { lat: 6.53, lng: 3.37 })).toEqual({ lat: 6.4452, lng: 3.3896 });
+    expect(publicLocation(world, { lat: 38.51, lng: -98.81 })).toEqual({ lat: 38.5, lng: -98.75 });
+    // Only a city in the pin's own country: a pin in Windsor, Canada is not moved to Detroit.
+    expect(publicLocation(world, { lat: 42.3, lng: -83.02 }, { city: "", country: "Canada", code: "CAN" })).toEqual({ lat: 42.25, lng: -83 });
+    // Already at city level, it stays put.
+    expect(publicLocation(world, { lat: 6.4452, lng: 3.3896 })).toEqual({ lat: 6.4452, lng: 3.3896 });
   });
 
   it("finds no place out at sea", () => {

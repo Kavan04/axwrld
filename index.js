@@ -1,10 +1,13 @@
 import mongoose from "mongoose";
 import { createApp } from "./server.js";
+import { protectLocations } from "./lib/seed.js";
 import { PORT, corsOrigins, mongoDBURL } from "./config.js";
 
 try {
   await mongoose.connect(mongoDBURL);
   console.log("Connected to MongoDB");
+  const moved = await protectLocations();
+  if (moved) console.log(`Moved ${moved} pins to city level.`);
 } catch (error) {
   console.error("Could not connect to MongoDB:", error.message);
   process.exit(1);

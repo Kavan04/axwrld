@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { placeKey, placeLabel } from "../shared/geo.js";
+import { placeFor, placeKey, placeLabel, publicLocation } from "../shared/geo.js";
 import { MAP_LIMIT } from "../shared/limits.js";
 import { createRecipe, fetchRecipe, fetchRecipes } from "./api.js";
 import DiscoverView, { PAGE_SIZE } from "./components/DiscoverView.jsx";
@@ -268,13 +268,25 @@ export default function App() {
     go({ name: "form", from: view });
   }
 
+  // A pin jumps to the nearest city as it is placed, so people see that their exact spot is
+  // never shared. Out at sea it stays put, and the form says why it cannot be saved.
+  const cityLevel = useCallback(
+    (location) => {
+      if (!world) return location;
+      const place = placeFor(world, location);
+      return place ? publicLocation(world, location, place) : location;
+    },
+    [world],
+  );
+
   function pickLocation(location) {
-    setDraft(location);
+    setDraft(cityLevel(location));
   }
 
   function chooseLocationFromForm(location) {
-    setDraft(location);
-    flyTo(location, 5);
+    const safe = cityLevel(location);
+    setDraft(safe);
+    flyTo(safe, 5);
   }
 
   function closeForm() {
@@ -508,7 +520,9 @@ export default function App() {
               {notice.text}
             </p>
             {view.name === "form" && (
-              <p className="sheet-hint">Tap the globe to pin where your dish is from.</p>
+              <p className="sheet-hint">
+                Tap the globe to pin where your dish is from. Pins sit on the nearest city, never your street.
+              </p>
             )}
             <div className="sheet-body" key={`${view.name}:${view.id ?? view.code ?? view.key ?? ""}`}>
               {sheet}

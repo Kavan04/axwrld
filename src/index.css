@@ -14,7 +14,7 @@
   --saffron: #f6a313;
   --tomato: #d6371f;
   --basil: #2f9e57;
-  --space: #120c2a;
+  --space: #000;
   --blue: #6236c9;
   --danger: #c9341f;
   --local: #2f9e57;
@@ -365,11 +365,13 @@ ol {
   inset: 0;
 }
 
-/* Space behind the globe: one static gradient, painted once. */
+/* Space behind the globe: black, with stars baked into two still images (different tile sizes,
+   so the repeat never lines up). Painted once; nothing in it moves or responds. */
 .app {
   background:
-    radial-gradient(70% 60% at 62% 50%, #22306e 0%, transparent 75%),
-    linear-gradient(180deg, #0e0a24 0%, #170f36 55%, #1d1240 100%);
+    url("./assets/stars-bright.svg") 0 0 / 1031px 1031px repeat,
+    url("./assets/stars-faint.svg") 0 0 / 613px 613px repeat,
+    #000;
 }
 
 

@@ -5,7 +5,7 @@ import { mkdirSync } from "node:fs";
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { createServer as createViteServer } from "vite";
-import { seedMissing } from "../lib/seed.js";
+import { protectLocations, seedMissing } from "../lib/seed.js";
 import { createApp } from "../server.js";
 import { mongoDataDir } from "./mongoDataDir.js";
 
@@ -20,6 +20,8 @@ await mongoose.connect(mongo.getUri("axwrld"));
 
 const added = await seedMissing();
 console.log(added ? `Added ${added} starter recipes.` : "Starter recipes already loaded.");
+const moved = await protectLocations();
+if (moved) console.log(`Moved ${moved} pins to city level.`);
 
 const corsOrigins = [`http://localhost:${webPort}`, `http://127.0.0.1:${webPort}`];
 const api = createApp({ corsOrigins }).listen(apiPort);

@@ -608,7 +608,9 @@ describe("sharing a dish", () => {
     }
     expect(screen.getByRole("group", { name: "Dietary (optional)" })).toBeInTheDocument();
     expect(screen.getByText("No pin yet")).toBeInTheDocument();
-    expect(screen.getByText("Tap the globe to pin where your dish is from.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Tap the globe to pin where your dish is from. Pins sit on the nearest city, never your street."),
+    ).toBeInTheDocument();
     expect(screen.getByTestId("globe")).toHaveAttribute("data-draft", "null");
     expect(document.querySelectorAll("#city-options option").length).toBeGreaterThan(1000);
   });
@@ -630,6 +632,13 @@ describe("sharing a dish", () => {
     // Tapping a country while sharing pins it rather than leaving the form.
     act(() => globe().onCountryClick("JPN"));
     expect(screen.getByRole("heading", { name: "Share a dish" })).toBeInTheDocument();
+  });
+
+  it("moves a tapped pin to the nearest city, so the exact spot is never shown or sent", async () => {
+    await openForm();
+    act(() => globe().onPick({ lat: 6.5301, lng: 3.3712 }));
+    expect(screen.getByTestId("globe")).toHaveAttribute("data-draft", "6.4452,3.3896");
+    expect(screen.getByText("Pinned in Lagos, Nigeria")).toBeInTheDocument();
   });
 
   it("says when the pin is out at sea", async () => {

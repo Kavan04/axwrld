@@ -21,7 +21,7 @@ import {
   PHOTO_MAX_BYTES,
   PLACE_NAME_MAX,
 } from "./limits.js";
-import { placeFor } from "./geo.js";
+import { placeFor, publicLocation } from "./geo.js";
 import { DIETARY_VALUES, normalizeDietary } from "./recipeOptions.js";
 
 const isPlainObject = (value) =>
@@ -98,7 +98,8 @@ function validateIngredients(raw, errors) {
 
 /**
  * Validate a recipe as sent to POST /recipes.
- * `world` ({ countries, cities }) names the place the location is in; without it, `place` is null.
+ * `world` ({ countries, cities }) names the place the location is in and moves the location to
+ * city level (see publicLocation); without it, `place` is null and the location is kept as sent.
  * Returns { value } with the cleaned recipe, or { errors } mapping each invalid field to a message.
  */
 export function validateRecipe(body, { world } = {}) {
@@ -155,6 +156,8 @@ export function validateRecipe(body, { world } = {}) {
       if (world) {
         place = placeFor(world, location);
         if (!place) errors.location = "That spot is out at sea. Pick a place on land or near a city.";
+        // Store the city, not the doorstep.
+        else location = publicLocation(world, location, place);
       }
     }
   }

@@ -56,7 +56,9 @@ What you can do:
 - **Read a dish.** A photo (or a lettered card), who shared it and where it is from, time, servings, dietary tags, the story, ingredients grouped by where to get them (**Local**, **Grocery store**, **Specialty or online**, each with an optional "where to find it" note), and numbered steps. **More from …** opens its city or country; **Copy link to this dish** copies `/?recipe=<id>`.
 - **Share a dish.** Add a photo (shrunk in the browser before upload), the dish, its culture, **where it's from** (search 1,250 cities or tap the globe; the pin can be dragged, and an optional place name covers a town that is not listed), time, ingredients with where to get each, steps, dietary tags, the story, your name (remembered for next time) and an optional campus group. The culture fills in from the pin's country. Escape or Cancel asks before throwing away a started dish. Everything works with the keyboard.
 
-The Earth is NASA's Blue Marble (shaded relief and sea-floor depth) against a plain night-sky gradient. Close in, the street map takes over from the imagery.
+The Earth is NASA's Blue Marble (shaded relief and sea-floor depth) on black space with stars baked into two still images. The globe only turns and zooms (no tilting or twisting), and only as far as region level.
+
+**Privacy.** The map never gets close enough to show streets or homes: zoom stops at level 6, and the only things kept from the street map are the names of countries, cities and seas. Pins are never stored where they were tapped either. A pin moves to the nearest listed city in its country (within 50 km), or away from cities to a quarter-degree grid (about 28 km), on the server (`publicLocation` in `shared/geo.js`) and already in the browser as you place it, so you see where it will be shown. `npm run demo`, `npm run seed` and the API server move pins saved by earlier versions the same way when they start.
 
 The interface follows Apple's design language: system type, translucent glass surfaces over the globe (solid when the system asks for reduced transparency), a sheet that sits beside the globe on a desktop and rises from the bottom on a phone, and quick, critically damped motion that becomes a plain change under reduced motion. Its colours come from the kitchen (`src/palette.js`): ube for actions, a dusk gradient for Surprise me, and a food colour per filter (Vegan is matcha, Gluten-free saffron), all with text at WCAG AA contrast. Every camera move starts and ends at rest (`src/world/motion.js`), and the welcome globe coasts to a stop rather than halting.
 
@@ -71,7 +73,7 @@ npm install
 npm run demo
 ```
 
-Open **http://localhost:3000**. The globe needs an internet connection for its imagery (NASA GIBS) and street map (OpenFreeMap); neither needs a key. `npm run demo` starts a local MongoDB (data kept in `.mongo-data/`, which is git-ignored), adds the starter recipes, and runs the API on port 5050 and the frontend on port 3000. The first run downloads MongoDB, which can take a minute. Stop it with Ctrl+C. `PORT` and `WEB_PORT` change the two ports, and `MONGO_DATA_DIR` the data folder.
+Open **http://localhost:3000**. The globe needs an internet connection for its imagery (NASA GIBS) and place names (OpenFreeMap); neither needs a key. `npm run demo` starts a local MongoDB (data kept in `.mongo-data/`, which is git-ignored), adds the starter recipes, and runs the API on port 5050 and the frontend on port 3000. The first run downloads MongoDB, which can take a minute. Stop it with Ctrl+C. `PORT` and `WEB_PORT` change the two ports, and `MONGO_DATA_DIR` the data folder.
 
 To start over with only the starter recipes, stop the demo and delete `.mongo-data/`.
 
@@ -127,7 +129,7 @@ Use this to run against your own MongoDB (a local install, Docker or MongoDB Atl
     "photo": "data:image/jpeg;base64,…"
   }
   ```
-  Required: `name`, `country`, `prepTimeMinutes` (whole minutes, 1 to 10080), `ingredients` (1 to 50), `steps`, `sharedBy`, and `location` (`lat` and `lng` as numbers, on land or near a city). Optional: `servings` (1 to 100), `story`, `dietary`, `community`, `placeName` (up to 80 characters, shown instead of the city), `photo` (a JPEG, PNG or WebP data URL of at most 450 KB). The response carries `place`: `city` (the place name, or the nearest listed city, or empty), `country` and `code` (ISO 3166 alpha-3), worked out on the server.
+  Required: `name`, `country`, `prepTimeMinutes` (whole minutes, 1 to 10080), `ingredients` (1 to 50), `steps`, `sharedBy`, and `location` (`lat` and `lng` as numbers, on land or near a city; it is stored at city level, see Privacy). Optional: `servings` (1 to 100), `story`, `dietary`, `community`, `placeName` (up to 80 characters, shown instead of the city), `photo` (a JPEG, PNG or WebP data URL of at most 450 KB). The response carries `place`: `city` (the place name, or the nearest listed city, or empty), `country` and `code` (ISO 3166 alpha-3), worked out on the server.
 
   - `sourcing` is `local`, `grocery` or `specialty`, and defaults to `grocery`. An ingredient may also be a plain string, which is saved as a grocery-store item. Names and notes are trimmed, and duplicate names are dropped case-insensitively (the first one wins).
   - `dietary` takes `vegetarian`, `vegan`, `gluten-free`, `dairy-free`, `nut-free`, `halal` and `kosher`. A vegan recipe is also saved as vegetarian and dairy-free, so the Vegetarian filter finds it.

@@ -4,12 +4,16 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { seedRecipes } from "../data/seedRecipes.js";
-import { seedMissing } from "../lib/seed.js";
+import { protectLocations, seedMissing } from "../lib/seed.js";
+import { loadWorld } from "../lib/world.js";
+import { validateRecipe } from "../shared/validateRecipe.js";
 import { Recipe } from "../models/recipeModel.js";
 import { createApp } from "../server.js";
 
 let mongo;
 const LAGOS = { lat: 6.5244, lng: 3.3792 };
+// Where Lagos is in the city list: a pin is stored there, never where it was tapped.
+const LAGOS_CITY = { lat: 6.4452, lng: 3.3896 };
 // A 1×1 transparent PNG.
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 const app = createApp({ corsOrigins: ["http://localhost:3000"] });
@@ -35,6 +39,7 @@ const validRecipe = () => ({
 // What the API answers with for validRecipe(): the place is named from the world map.
 const publicFields = () => ({
   ...validRecipe(),
+  location: LAGOS_CITY,
   place: { city: "Lagos", country: "Nigeria", code: "NGA" },
   hasPhoto: false,
 });
@@ -67,7 +72,7 @@ describe("POST /recipes", () => {
 
     const stored = await Recipe.findById(res.body.id).lean();
     expect(stored.ingredients).toEqual(validRecipe().ingredients);
-    expect(stored.location).toEqual(LAGOS);
+    expect(stored.location).toEqual(LAGOS_CITY);
     expect(stored.place).toEqual({ city: "Lagos", country: "Nigeria", code: "NGA" });
   });
 
@@ -88,6 +93,17 @@ describe("POST /recipes", () => {
     expect(res.status).toBe(201);
     expect(res.body.place).toEqual({ city: "Denton, Texas", country: "United States", code: "USA" });
     expect(res.body.placeName).toBeUndefined();
+  });
+
+  it.each([
+    ["near a listed city, at that city", { lat: 27.69, lng: 85.29 }, { lat: 27.7186, lng: 85.3147 }],
+    ["away from any city, on a quarter-degree grid", { lat: 38.51, lng: -98.81 }, { lat: 38.5, lng: -98.75 }],
+    ["near a city with a name of its own, still at that city", { lat: 33.21, lng: -97.15 }, { lat: 33.25, lng: -97.25 }],
+  ])("never stores the exact spot: a pin %s", async (_label, location, stored) => {
+    const res = await request(app).post("/recipes").send({ ...validRecipe(), location, placeName: "Home" });
+    expect(res.status).toBe(201);
+    expect(res.body.location).toEqual(stored);
+    expect((await Recipe.findById(res.body.id).lean()).location).toEqual(stored);
   });
 
   it("rejects a pin out at sea", async () => {
@@ -301,7 +317,7 @@ describe("GET /recipes", () => {
       id: expect.any(String),
       country: "Vietnam",
       ingredients: validRecipe().ingredients,
-      location: { lat: 21.03, lng: 105.85 },
+      location: { lat: 21.0353, lng: 105.8481 },
       place: { city: "Hanoi", country: "Vietnam", code: "VNM" },
     });
     expect(res.body[0]._id).toBeUndefined();
@@ -435,7 +451,7 @@ describe("starter recipes", () => {
     expect(await seedMissing([raw])).toBe(0);
     const stored = await Recipe.findOne({ name: raw.name }).lean();
     expect(stored.campus).toBeUndefined();
-    expect(stored.location).toEqual(raw.location);
+    expect(stored.location).toEqual(validateRecipe(raw, { world: loadWorld() }).value.location);
     expect(stored.place).toEqual({ city: "Hyderabad", country: "India", code: "IND" });
   });
 
@@ -447,5 +463,19 @@ describe("starter recipes", () => {
     const stored = await Recipe.findOne({ name: raw.name }).lean();
     expect(stored.place).toBeUndefined();
     expect(stored.location).toEqual({ lat: 10, lng: 10 });
+  });
+});
+
+describe("protectLocations", () => {
+  it("moves pins saved at an exact spot to city level, once, and leaves city-level pins alone", async () => {
+    const exact = { ...publicFields(), location: { lat: 6.5301, lng: 3.3712 }, createdAt: new Date() };
+    const away = { ...publicFields(), name: "Far", location: { lat: 38.51, lng: -98.81 }, place: null, createdAt: new Date() };
+    const already = { ...publicFields(), name: "Done", createdAt: new Date() };
+    await Recipe.collection.insertMany([exact, away, already]);
+
+    expect(await protectLocations()).toBe(2);
+    const byName = Object.fromEntries((await Recipe.find().lean()).map((recipe) => [recipe.name, recipe.location]));
+    expect(byName).toEqual({ "Jollof rice": LAGOS_CITY, Far: { lat: 38.5, lng: -98.75 }, Done: LAGOS_CITY });
+    expect(await protectLocations()).toBe(0);
   });
 });

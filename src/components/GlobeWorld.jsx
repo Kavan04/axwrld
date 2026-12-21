@@ -9,6 +9,7 @@ const BASEMAP = "https://tiles.openfreemap.org/styles/positron";
 const EARTH_TILES =
   "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg";
 const SAFFRON = "#ffb020";
+export const MAX_ZOOM = 6;
 const COUNTRY_TINT = [
   "case",
   ["boolean", ["feature-state", "selected"], false],
@@ -118,13 +119,20 @@ export default function GlobeWorld({
       ...HOME_VIEW,
       zoom: homeZoom(),
       minZoom: 0.8,
-      maxZoom: 12,
+      // Region level at most: close enough to see a city's place, never its streets or homes.
+      maxZoom: MAX_ZOOM,
+      // A globe that only turns and zooms: no tilting or twisting it out of shape.
+      dragRotate: false,
+      pitchWithRotate: false,
+      touchPitch: false,
       attributionControl: false,
       renderWorldCopies: false,
       fadeDuration: 200,
       // Sharper than 2x costs a lot of GPU for detail nobody can see on a moving globe.
       pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
     });
+    map.touchZoomRotate.disableRotation();
+    map.keyboard.disableRotation();
     mapRef.current = map;
     window.__globeMap = map;
     map.addControl(
@@ -155,41 +163,34 @@ export default function GlobeWorld({
       containerRef.current
         ?.querySelector(".maplibregl-ctrl-attrib.maplibregl-compact-show")
         ?.classList.remove("maplibregl-compact-show");
-      const layers = map.getStyle().layers;
-      // The Earth itself: satellite colour and relief up close to a country; past that, the
-      // street map takes over for detail.
-      const firstLine = layers.find((layer) => layer.type === "line" || layer.type === "symbol")?.id;
-      map.addSource("earth", { type: "raster", tiles: [EARTH_TILES], tileSize: 256, maxzoom: 8 });
+      // From the street map keep only the names of countries, cities and seas. Roads, buildings,
+      // land use and the rest are dropped: nothing that could point at someone's street.
+      for (const layer of map.getStyle().layers) {
+        const isPlaceName =
+          layer.type === "symbol" &&
+          ["place", "water_name"].includes(layer["source-layer"]) &&
+          (layer.minzoom ?? 0) <= MAX_ZOOM;
+        if (!isPlaceName) {
+          map.removeLayer(layer.id);
+          continue;
+        }
+        // One script on the map, English names where the tiles have them, light on the dark Earth.
+        map.setLayoutProperty(layer.id, "text-field", ["coalesce", ["get", "name:en"], ["get", "name_en"], ["get", "name"]]);
+        map.setPaintProperty(layer.id, "text-color", "#ffffff");
+        map.setPaintProperty(layer.id, "text-halo-color", "rgba(10,10,20,0.75)");
+        map.setPaintProperty(layer.id, "text-halo-width", 1.2);
+      }
+      // The Earth itself: NASA's satellite colour and relief, under the names.
+      map.addSource("earth", { type: "raster", tiles: [EARTH_TILES], tileSize: 256, maxzoom: 7 });
       map.addLayer(
         {
           id: "earth",
           type: "raster",
           source: "earth",
-          paint: {
-            "raster-opacity": ["interpolate", ["linear"], ["zoom"], 5.5, 1, 7.5, 0],
-            "raster-saturation": 0.12,
-            "raster-fade-duration": 250,
-          },
+          paint: { "raster-saturation": 0.12, "raster-fade-duration": 250 },
         },
-        firstLine,
+        map.getStyle().layers[0]?.id,
       );
-      // Light names on the dark Earth; the street map's own dark names once it takes over.
-      const labelColor = ["interpolate", ["linear"], ["zoom"], 5.5, "#ffffff", 7.5, "#3a3a3c"];
-      const haloColor = ["interpolate", ["linear"], ["zoom"], 5.5, "rgba(14,10,40,0.72)", 7.5, "rgba(255,255,255,0.9)"];
-      for (const layer of layers) {
-        if (layer.type === "fill-extrusion") {
-          map.removeLayer(layer.id);
-        } else if (layer.type === "line") {
-          // Roads, rivers and borders appear only once the street map does.
-          map.setLayerZoomRange(layer.id, Math.max(layer.minzoom ?? 0, 6.5), layer.maxzoom ?? 24);
-        } else if (layer.type === "symbol" && map.getLayoutProperty(layer.id, "text-field")) {
-          // One script on the map: English names where the tiles have them.
-          map.setLayoutProperty(layer.id, "text-field", ["coalesce", ["get", "name:en"], ["get", "name_en"], ["get", "name"]]);
-          map.setPaintProperty(layer.id, "text-color", labelColor);
-          map.setPaintProperty(layer.id, "text-halo-color", haloColor);
-          map.setPaintProperty(layer.id, "text-halo-width", 1.2);
-        }
-      }
       const firstSymbol = map.getStyle().layers.find((layer) => layer.type === "symbol")?.id;
       map.addSource("countries", { type: "geojson", data: countries });
       map.addLayer(
@@ -208,7 +209,7 @@ export default function GlobeWorld({
             ],
             // The outlines are drawn for the whole globe; up close they are coarser than the imagery,
             // so the tint fades back as you zoom in.
-            "fill-opacity": ["interpolate", ["linear"], ["zoom"], 3, COUNTRY_TINT, 6, ["*", 0.4, COUNTRY_TINT]],
+            "fill-opacity": ["interpolate", ["linear"], ["zoom"], 3, COUNTRY_TINT, MAX_ZOOM, ["*", 0.4, COUNTRY_TINT]],
           },
         },
         firstSymbol,
